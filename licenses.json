@@ -11,7 +11,14 @@
     {"name": "pythonnet, clr_loader, cffi, bottle, proxy_tools", "what": "What pywebview needs on Windows", "license": "MIT", "url": "https://github.com/pythonnet/pythonnet"},
     {"name": "requests", "what": "Downloads your games from chess.com", "license": "Apache-2.0", "url": "https://github.com/psf/requests"},
     {"name": "tzdata", "what": "Time zones", "license": "Apache-2.0", "url": "https://github.com/python/tzdata"},
-    {"name": "Ollama (optional, not part of the app)", "what": "Runs the local model that writes the weekly note", "license": "MIT", "url": "https://github.com/ollama/ollama"}
+    {"name": "Ollama (optional, not part of the app)", "what": "Runs the local model that writes the weekly note", "license": "MIT", "url": "https://github.com/ollama/ollama"},
+    {"name": "Lichess puzzle database", "what": "Themed puzzles near your level (database.lichess.org)", "license": "CC0", "url": "https://database.lichess.org/#puzzles"},
+    {"name": "Lichess game database", "what": "Games of players at your level and at your target level", "license": "CC0", "url": "https://database.lichess.org/"},
+    {"name": "Lichess Elite Database (nikonoel)", "what": "Games of 2200+ players: Lichess games filtered by its author", "license": "CC0 (Lichess data; no license of its own stated)", "url": "https://database.nikonoel.fr/"},
+    {"name": "ts-fsrs (Open Spaced Repetition)", "what": "When each puzzle comes back (FSRS)", "license": "MIT", "url": "https://github.com/open-spaced-repetition/ts-fsrs"},
+    {"name": "QR Code Generator (Kazuhiko Arase)", "what": "The phone's codes for sending answers to the laptop", "license": "MIT", "url": "https://github.com/kazuhikoarase/qrcode-generator"},
+    {"name": "jsQR (Cosmo Wolfe)", "what": "Reads the phone's codes with the laptop's camera", "license": "Apache-2.0", "url": "https://github.com/cozmo/jsQR"},
+    {"name": "Syzygy endgame tablebases (Ronald de Man)", "what": "Perfect play in every endgame of 5 pieces or fewer (from Lichess's mirror)", "license": "GPL-2.0 (the generator); the tables are shared freely", "url": "https://github.com/syzygy1/tb"}
   ],
   "pieces": [
     {"id": "cburnett", "name": "Classic", "author": "Colin M.L. Burnett", "license": "GPL-2.0+"},

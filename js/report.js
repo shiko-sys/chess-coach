@@ -6,17 +6,22 @@
 //   R.setScope("blitz"); R.renderAccuracy(data.scopes.blitz);
 
 export function createReport(DATA, hooks) {
+  // Every visible text goes through T(): the app's translation of it, or the English as it is (js/i18n.js).
+  const T = hooks.T || ((text, vars) => String(text).replace(/\{(\d+)\}/g, (all, k) => (vars && vars[k] != null ? vars[k] : all)));
+  const LOCALE = hooks.locale || "en-US";
+  const FT = hooks.factText || ((text) => text);  // the coach facts' labels in the app's language
+  const OPENING = hooks.opening || ((name) => name);  // an opening's name (Arabic + the English small, in Arabic)
 
   // ---------------------------------------------------------------- basics
   const SMALL = DATA.settings.small_sample;
   const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-  const PARTS = [["win", "Wins"], ["draw", "Draws"], ["loss", "Losses"]];
+  const PARTS = [["win", T("Wins")], ["draw", T("Draws")], ["loss", T("Losses")]];
   const SCOPES = ["all", ...DATA.time_classes];
   const NUMBER = new Intl.NumberFormat("en-US");
 
   const n = (x) => NUMBER.format(x);
   const pct = (x, digits = 0) => (x == null || !isFinite(x) ? "–" : (x * 100).toFixed(digits) + "%");
-  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const cap = (s) => T(s.charAt(0).toUpperCase() + s.slice(1));  // "white" -> "White", in the app's language
   const $ = (selector) => document.querySelector(selector);
   const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const winRate = (r) => (r.games ? r.win / r.games : null);
@@ -32,7 +37,7 @@ export function createReport(DATA, hooks) {
   }
 
   function fmtDate(iso, options = { month: "short", day: "numeric", year: "numeric" }) {
-    return new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+    return new Date(iso + "T00:00:00Z").toLocaleDateString(LOCALE, { ...options, timeZone: "UTC" });
   }
 
   // Deep-merge plain objects (used to combine chart options).
@@ -85,7 +90,7 @@ export function createReport(DATA, hooks) {
     return {
       title,
       rows: PARTS.map(([key, name]) => ({ color: `var(--${key})`, value: `${n(r[key])} (${pct(r[key] / r.games)})`, label: name })),
-      note: `${n(r.games)} games · score ${pct(scoreOf(r))}`,
+      note: T(`{0} games · score {1}`, [n(r.games), pct(scoreOf(r))]),
     };
   }
 
@@ -166,7 +171,7 @@ export function createReport(DATA, hooks) {
       block.style.background = `var(--${key})`;
       block.style.color = key === "draw" ? "#0b0b0b" : "#ffffff";
       block.dataset.label = pct(r[key] / r.games);
-      hoverTip(block, () => ({ title: name, rows: [{ color: `var(--${key})`, value: pct(r[key] / r.games, 1), label: `${n(r[key])} games` }] }));
+      hoverTip(block, () => ({ title: name, rows: [{ color: `var(--${key})`, value: pct(r[key] / r.games, 1), label: T(`{0} games`, [n(r[key])]) }] }));
       bar.append(block);
     }
     return bar;
@@ -205,7 +210,7 @@ export function createReport(DATA, hooks) {
     const up = points >= 0;
     const arrow = el("span", up ? "arrow up" : "arrow down", up ? "▲" : "▼");
     arrow.setAttribute("aria-hidden", "true");
-    box.append(arrow, document.createTextNode(` ${up ? "+" : "−"}${Math.abs(points).toFixed(1)} pts`));
+    box.append(arrow, document.createTextNode(T(` {0}{1} pts`, [up ? "+" : "−", Math.abs(points).toFixed(1)])));
     return box;
   }
 
@@ -321,7 +326,7 @@ export function createReport(DATA, hooks) {
     const box = $(selector);
     box.replaceChildren();
     if (!window.Chart) {
-      box.append(el("p", "empty", "Charts need the file chart.umd.min.js next to this page (run.bat puts it there). The tables work without it."));
+      box.append(el("p", "empty", T("The charts couldn't load (the file vendor/chart.umd.min.js is missing). The tables work without it.")));
       return;
     }
     const canvas = el("canvas");
@@ -336,8 +341,8 @@ export function createReport(DATA, hooks) {
   const fmt1 = (x) => (x == null || !isFinite(x) ? "–" : x.toFixed(1));
   const fmt0 = (x) => (x == null || !isFinite(x) ? "–" : n(Math.round(x)));
   const per100 = (count, moves) => (moves ? (count / moves) * 100 : null);
-  const shortDay = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  const weekName = (iso) => `Week of ${fmtDate(iso)}`;
+  const shortDay = (ms) => new Date(ms).toLocaleDateString(LOCALE, { month: "short", day: "numeric", timeZone: "UTC" });
+  const weekName = (iso) => T(`Week of {0}`, [fmtDate(iso)]);
   const MIN_CHART_GAMES = 10;  // groups with fewer games are too noisy to chart (they stay in the tables)
 
   // A y-axis range with round, evenly spaced ticks (e.g. 60, 65, 70) that covers lo..hi and stays inside floor..ceil.
@@ -355,17 +360,17 @@ export function createReport(DATA, hooks) {
     hint.hidden = Boolean(E);
     if (!E) {
       hint.textContent = DATA.engine
-        ? "None of these games is analyzed yet: the update works from your newest games to your oldest."
-        : "No engine analysis yet. Press Update now (Today, or Settings > Updates & data): Stockfish checks every move in the background.";
+        ? T("None of these games is analyzed yet: the update works from your newest games to your oldest.")
+        : T("No engine analysis yet. Press Update now (Today, or Settings > Updates & data): Stockfish checks every move in the background.");
     }
     return Boolean(E);
   }
 
   function openNote() {
     const [lo, hi] = DATA.settings.open_win_chance;
-    return `Only moves made while the game was still open count here: your winning chances were between ${lo}% and ${hi}% ` +
-      "before the move. Once a game is decided, the formula can't call any move a blunder, so those late moves would make " +
-      "endgames and time trouble look safer than they really are.";
+    return T(`Only moves made while the game was still open count here: your winning chances were between {0}% and {1}% `, [lo, hi]) +
+      T("before the move. Once a game is decided, the formula can't call any move a blunder, so those late moves would make ") +
+      T("endgames and time trouble look safer than they really are.");
   }
 
   // A tall bar split into parts (like the results bar), with each part's share printed inside when it fits.
@@ -378,7 +383,7 @@ export function createReport(DATA, hooks) {
       block.style.background = part.color;
       block.style.color = part.ink;
       block.dataset.label = pct(part.value / total);
-      hoverTip(block, () => ({ title: part.label, rows: [{ color: part.color, value: pct(part.value / total, 1), label: `${n(part.value)} games` }] }));
+      hoverTip(block, () => ({ title: part.label, rows: [{ color: part.color, value: pct(part.value / total, 1), label: T(`{0} games`, [n(part.value)]) }] }));
       bar.append(block);
     }
     return bar;
@@ -391,7 +396,7 @@ export function createReport(DATA, hooks) {
     const small = counts.map((c) => c < SMALL);
     const present = values.filter((v) => v != null);
     if (!present.length) {
-      $(selector).replaceChildren(el("p", "empty", "Not enough games here to chart."));
+      $(selector).replaceChildren(el("p", "empty", T("Not enough games here to chart.")));
       return;
     }
     const lo = Math.min(avg, ...present), hi = Math.max(avg, ...present);
@@ -451,35 +456,35 @@ export function createReport(DATA, hooks) {
   function ratingBest(tc) {
     const story = (DATA.ratings.story || {})[tc];
     return story && story.settled_peak != null
-      ? `best after the start ${n(story.settled_peak)}` : `best ${n(DATA.ratings.peak[tc])} (still settling)`;
+      ? T(`best after the start {0}`, [n(story.settled_peak)]) : T(`best {0} (still settling)`, [n(DATA.ratings.peak[tc])]);
   }
 
   function renderOverview(S) {
     const s = S.summary;
     const kpis = $("#kpis");
     kpis.replaceChildren(
-      kpi("Games", n(s.games), `${n(s.rated)} rated`),
-      kpi("Win rate", pct(winRate(s), 1), `${n(s.win)} W · ${n(s.draw)} D · ${n(s.loss)} L`),
+      kpi(T("Games"), n(s.games), T(`{0} rated`, [n(s.rated)])),
+      kpi(T("Win rate"), pct(winRate(s), 1), `${n(s.win)} W · ${n(s.draw)} D · ${n(s.loss)} L`),
     );
     for (const tc of scope === "all" ? DATA.time_classes : [scope]) {
       const current = DATA.ratings.current[tc];
-      if (current != null) kpis.append(kpi(`${cap(tc)} rating`, n(current), ratingBest(tc)));
+      if (current != null) kpis.append(kpi(T(`{0} rating`, [cap(tc)]), n(current), ratingBest(tc)));
     }
 
     $("#wdl-bar").replaceChildren(tallBar(s), legend(PARTS.map(([key, name]) => [`var(--${key})`, name]), "box"));
     requestAnimationFrame(fitTallLabels);
 
     const headers = (first) => [
-      { text: first }, { text: "Games", num: true }, { text: "Wins", num: true }, { text: "Draws", num: true },
-      { text: "Losses", num: true }, { text: "Win %", num: true }, { text: "", width: "28%" },
+      { text: first }, { text: T("Games"), num: true }, { text: T("Wins"), num: true }, { text: T("Draws"), num: true },
+      { text: T("Losses"), num: true }, { text: T("Win %"), num: true }, { text: "", width: "28%" },
     ];
     const rows = (list) => list.map((r) => ({
       cells: [cap(r.label), n(r.games), n(r.win), n(r.draw), n(r.loss), pctCell(r), thinBar(r)],
       tip: () => wdlTip(cap(r.label), r),
     }));
-    $("#by-color").replaceChildren(el("h3", null, "By color"), scrollBox(table(headers("Color"), rows(S.by_color))));
+    $("#by-color").replaceChildren(el("h3", null, T("By color")), scrollBox(table(headers(T("Color")), rows(S.by_color))));
     if (scope === "all") {
-      $("#by-tc").replaceChildren(el("h3", null, "By time class"), scrollBox(table(headers("Time class"), rows(S.by_time_class))));
+      $("#by-tc").replaceChildren(el("h3", null, T("By time class")), scrollBox(table(headers(T("Time class")), rows(S.by_time_class))));
     } else {
       $("#by-tc").replaceChildren();
     }
@@ -497,18 +502,18 @@ export function createReport(DATA, hooks) {
   function renderOpenings(S) {
     const min = DATA.settings.min_opening_games;
     $("#openings-sub").textContent =
-      `Your most played openings, grouped by opening family. Only openings with ${min}+ games. Score counts a draw as half a win.`;
+      T(`Your most played openings, grouped by opening family. Only openings with {0}+ games. Score counts a draw as half a win.`, [min]);
     const build = (list) => {
-      if (!list.length) return el("p", "empty", `No opening has ${min}+ games here yet.`);
-      const headers = [{ text: "Opening" }, { text: "Games", num: true }, { text: "Win %", num: true }, { text: "Score", num: true }, { text: "", width: "26%" }];
+      if (!list.length) return el("p", "empty", T(`No opening has {0}+ games here yet.`, [min]));
+      const headers = [{ text: T("Opening") }, { text: T("Games"), num: true }, { text: T("Win %"), num: true }, { text: T("Score"), num: true }, { text: "", width: "26%" }];
       return scrollBox(table(headers, list.map((r) => ({
-        cells: [r.label, n(r.games), pctCell(r), pctCell(r, scoreOf(r)), thinBar(r)],
+        cells: [OPENING(r.label), n(r.games), pctCell(r), pctCell(r, scoreOf(r)), thinBar(r)],
         tip: () => wdlTip(r.label, r),
       }))));
     };
     for (const color of ["white", "black"]) {
-      $(`#op-${color}`).replaceChildren(el("h3", null, `As ${cap(color)}`), build(S.openings[color]));
-      $(`#var-${color}`).replaceChildren(el("h3", null, `As ${cap(color)}`), build(S.variations[color]));
+      $(`#op-${color}`).replaceChildren(el("h3", null, color === "white" ? T("As White") : T("As Black")), build(S.openings[color]));
+      $(`#var-${color}`).replaceChildren(el("h3", null, color === "white" ? T("As White") : T("As Black")), build(S.variations[color]));
     }
   }
 
@@ -518,24 +523,23 @@ export function createReport(DATA, hooks) {
   const DROP_SET = Object.assign({ min_games: 150, plies: 20, min_after: 25, prior: 20, luck: 50, eval_drop: 5 },
     DATA.settings.opening_drops || {});
   const DROP_VERDICTS = {
-    worse: { true: "a bad move: Stockfish's eval drops too", false: "your position gets worse after it: Stockfish's eval drops too" },
-    fine: { true: "the move is fine: the problem is what comes after", false: "the move is fine: the problem is what comes after" },
-    better: { true: "Stockfish even likes your position more after it: the problem is what comes after",
-      false: "Stockfish even likes your position more after it: the problem is what comes after" },
+    worse: { true: T("a bad move: Stockfish's eval drops too"), false: T("your position gets worse after it: Stockfish's eval drops too") },
+    fine: { true: T("the move is fine: the problem is what comes after"), false: T("the move is fine: the problem is what comes after") },
+    better: { true: T("Stockfish even likes your position more after it: the problem is what comes after"),
+      false: T("Stockfish even likes your position more after it: the problem is what comes after") },
   };
 
   function renderDrops(S) {
     const d = DROP_SET;
-    $("#drops-sub").textContent = `For each opening you played ${n(d.min_games)}+ times (by family and color): the move in ` +
-      `your first ${d.plies / 2} moves after which your score falls the most. A move needs ${d.min_after}+ games after it, ` +
-      `and the ranking counts it as if ${d.prior} more games had scored like the position before it, so a short streak ` +
-      `doesn't win. Stockfish's eval before and after the move says whether the move itself is bad: only when your ` +
-      `winning chances fall by ${d.eval_drop}+ points.`;
+    $("#drops-sub").textContent = T(`For each opening you played {0}+ times (by family and color): the move in `, [n(d.min_games)]) +
+      T(`your first {0} moves after which your score falls the most. A move needs {1}+ games after it, `, [d.plies / 2, d.min_after]) +
+      T(`and the ranking counts it as if {0} more games had scored like the position before it, so a short streak `, [d.prior]) +
+      T(`doesn't win. Stockfish's eval before and after the move says whether the move itself is bad: only when your `) +
+      T(`winning chances fall by {0}+ points.`, [d.eval_drop]);
     const drops = S.opening_drops || [];
     $("#drops").replaceChildren(...(drops.length ? drops.map(dropCard)
-      : [el("p", "empty", `No opening has ${n(d.min_games)}+ games here yet.`)]));
-    $("#drops-note").textContent = "Arrows: red = your move after which your score drops, gray = what you usually play " +
-      `there, blue = Stockfish's move. A drop resting on fewer than ${d.luck} games might be luck.`;
+      : [el("p", "empty", T(`No opening has {0}+ games here yet.`, [n(d.min_games)]))]));
+    $("#drops-note").textContent = T(`Arrows: red = your move after which your score drops, gray = what you usually play there, blue = Stockfish's move. A drop resting on fewer than {0} games might be luck.`, [d.luck]);
   }
 
   function dropCard(x) {
@@ -545,38 +549,38 @@ export function createReport(DATA, hooks) {
     const arrows = x.mine ? [[x.uci, "played", true], [usual && usual.uci, "usual", false]] : [[usual && usual.uci, "usual", true]];
     arrows.push([x.best && x.best.uci, "best", false]);
     const marks = { squares: x.last ? [[x.last.slice(0, 2), "last"], [x.last.slice(2, 4), "last"]] : [], dots: [] };
-    card.append(boardSvg({ board: x.board, color: x.color, move: x.mine ? x.move : `your move after ${x.move}` }, arrows, marks));
+    card.append(boardSvg({ board: x.board, color: x.color, move: x.mine ? x.move : T(`your move after {0}`, [x.move]) }, arrows, marks));
     const body = el("div", "body");
     const title = el("div", "title");
     const tag = el("span", "badge");
     const dot = el("i");
     dot.style.background = x.verdict === "worse" ? "var(--critical)" : "var(--great)";
-    tag.append(dot, document.createTextNode(`${x.family} · as ${cap(x.color)}`));
+    tag.append(dot, OPENING(x.family), document.createTextNode(` · ${x.color === "white" ? T("as White") : T("as Black")}`));
     title.append(tag);
     if (x.luck) {
       const luck = el("span", "badge");
       const grey = el("i");
       grey.style.background = "var(--text-2)";
-      luck.append(grey, document.createTextNode("might be luck"));
+      luck.append(grey, document.createTextNode(T("might be luck")));
       title.append(luck);
     }
     const cut = x.moves.lastIndexOf(" ") + 1;  // the moves there, the one that drops in bold
     const moves = el("div", "line", x.moves.slice(0, cut));
     moves.append(el("b", null, x.moves.slice(cut)));
     body.append(title, moves);
-    const whose = x.mine ? "your" : "your opponent's";
-    body.append(el("div", "line", `Your score: ${pct(x.before.score)} in this position (${n(x.before.games)} games), ` +
-      `${pct(x.after.score)} after ${whose} ${x.move} (${n(x.after.games)} games).`));
+    const whose = x.mine ? T("your") : T("your opponent's");
+    body.append(el("div", "line", T(`Your score: {0} in this position ({1} games), `, [pct(x.before.score), n(x.before.games)]) +
+      T(`{0} after {1} {2} ({3} games).`, [pct(x.after.score), whose, x.move, n(x.after.games)])));
     body.append(el("div", "line", x.eval
-      ? `Stockfish: your winning chances ${pct(x.eval.before / 100)} → ${pct(x.eval.after / 100)}, so ${DROP_VERDICTS[x.verdict][x.mine]}.`
-      : "No Stockfish eval for this position yet."));
+      ? T(`Stockfish: your winning chances {0} → {1}, so {2}.`, [pct(x.eval.before / 100), pct(x.eval.after / 100), DROP_VERDICTS[x.verdict][x.mine]])
+      : T("No Stockfish eval for this position yet.")));
     if (x.mine && x.usual && x.usual.uci === x.uci) {
-      body.append(el("div", "line", `It is your usual move here too.`));
+      body.append(el("div", "line", T(`It is your usual move here too.`)));
     } else if (x.usual) {
-      body.append(el("div", "line", `${x.mine ? "Your usual move here" : "What you usually play next"}: ${x.usual.san} ` +
-        `(${n(x.usual.games)} games, ${pct(x.usual.score)}).`));
+      body.append(el("div", "line", `${x.mine ? T("Your usual move here") : T("What you usually play next")}: ${x.usual.san} ` +
+        T(`({0} games, {1}).`, [n(x.usual.games), pct(x.usual.score)])));
     }
-    if (x.best) body.append(el("div", "line", `Stockfish's move here: ${x.best.san}.`));
+    if (x.best) body.append(el("div", "line", T(`Stockfish's move here: {0}.`, [x.best.san])));
     const link = (game, text) => {
       const a = el("a", null, text);
       a.href = game.link;
@@ -586,7 +590,7 @@ export function createReport(DATA, hooks) {
     };
     if (x.losses.length) {
       const losses = el("div", "meta");
-      losses.append(document.createTextNode("Your newest losses from here: "));
+      losses.append(document.createTextNode(T("Your newest losses from here: ")));
       x.losses.forEach((g, i) => {
         if (i) losses.append(document.createTextNode(" · "));
         losses.append(link(g, `${fmtDate(g.date, { month: "short", day: "numeric" })} vs ${g.opponent} ↗`));
@@ -594,39 +598,39 @@ export function createReport(DATA, hooks) {
       body.append(losses);
     }
     const latest = el("div");
-    latest.append(link(x.latest, `Your latest game here (${fmtDate(x.latest.date, { month: "short", day: "numeric" })}) ↗`));
+    latest.append(link(x.latest, T(`Your latest game here ({0}) ↗`, [fmtDate(x.latest.date, { month: "short", day: "numeric" })])));
     body.append(latest);
     card.append(body);
     return card;
   }
 
   const END_LABELS = {
-    win: { timeout: "Opponent ran out of time", resignation: "Opponent resigned", checkmate: "You checkmated them", abandonment: "Opponent abandoned" },
-    loss: { timeout: "You ran out of time", resignation: "You resigned", checkmate: "You got checkmated", abandonment: "You abandoned the game" },
+    win: { timeout: T("Opponent ran out of time"), resignation: T("Opponent resigned"), checkmate: T("You checkmated them"), abandonment: T("Opponent abandoned") },
+    loss: { timeout: T("You ran out of time"), resignation: T("You resigned"), checkmate: T("You got checkmated"), abandonment: T("You abandoned the game") },
     draw: {
-      "timeout vs insufficient material": "Flag fell, no mating material", repetition: "Repetition", stalemate: "Stalemate",
-      "insufficient material": "Insufficient material", agreement: "Agreed", "50-move rule": "50-move rule",
+      "timeout vs insufficient material": T("Flag fell, no mating material"), repetition: T("Repetition"), stalemate: T("Stalemate"),
+      "insufficient material": T("Insufficient material"), agreement: T("Agreed"), "50-move rule": T("50-move rule"),
     },
   };
 
   function renderEndings(S) {
     const box = $("#endings");
     box.replaceChildren();
-    const groups = [["win", "How you win", "wins"], ["loss", "How you lose", "losses"], ["draw", "How draws happen", "draws"]];
+    const groups = [["win", T("How you win"), T("wins")], ["loss", T("How you lose"), T("losses")], ["draw", T("How draws happen"), T("draws")]];
     for (const [key, title, noun] of groups) {
       const items = S.endings[key];
       const total = items.reduce((sum, item) => sum + item.count, 0);
       const column = el("div");
       column.append(el("h3", null, `${title} · ${n(total)}`));
       if (!items.length) {
-        column.append(el("p", "empty", `No ${noun} yet.`));
+        column.append(el("p", "empty", T(`No {0} yet.`, [noun])));
       } else {
         const max = Math.max(...items.map((item) => item.count));
         column.append(rankedList(items.map((item) => {
           const name = END_LABELS[key][item.reason] || cap(item.reason);
           return {
             name, value: item.count, figure: pct(item.count / total), sub: n(item.count),
-            tip: () => ({ title: name, rows: [{ color: `var(--${key})`, value: `${n(item.count)} games`, label: `${pct(item.count / total, 1)} of ${noun}` }] }),
+            tip: () => ({ title: name, rows: [{ color: `var(--${key})`, value: T(`{0} games`, [n(item.count)]), label: `${pct(item.count / total, 1)} of ${noun}` }] }),
           };
         }), `var(--${key})`, max));
       }
@@ -636,14 +640,14 @@ export function createReport(DATA, hooks) {
 
   function renderRatingDiff(S) {
     const headers = [
-      { text: "Opponent vs you" }, { text: "Games", num: true }, { text: "Win %", num: true }, { text: "Score", num: true },
-      { text: "Expected", num: true }, { text: "Difference", num: true }, { text: "", width: "22%" },
+      { text: T("Opponent vs you") }, { text: T("Games"), num: true }, { text: T("Win %"), num: true }, { text: T("Score"), num: true },
+      { text: T("Expected"), num: true }, { text: T("Difference"), num: true }, { text: "", width: "22%" },
     ];
     const rows = S.rating_diff.filter((r) => r.games).map((r) => {
       const actual = scoreOf(r);
       return {
-        cells: [r.label, n(r.games), pctCell(r), pctCell(r, actual), pct(r.expected), deltaCell((actual - r.expected) * 100, r.games < SMALL), thinBar(r)],
-        tip: () => ({ ...wdlTip(r.label, r), note: `${n(r.games)} games · score ${pct(actual, 1)} vs expected ${pct(r.expected, 1)}` }),
+        cells: [T(r.label), n(r.games), pctCell(r), pctCell(r, actual), pct(r.expected), deltaCell((actual - r.expected) * 100, r.games < SMALL), thinBar(r)],
+        tip: () => ({ ...wdlTip(T(r.label), r), note: T(`{0} games · score {1} vs expected {2}`, [n(r.games), pct(actual, 1), pct(r.expected, 1)]) }),
       };
     });
     $("#rating-diff").replaceChildren(table(headers, rows));
@@ -655,15 +659,15 @@ export function createReport(DATA, hooks) {
     const labels = rows.map((r) => two(r.hour));
     const hourName = (h) => `${two(h)}:00–${two(h)}:59`;
     $("#hours-sub").textContent =
-      `By the hour each game started (${tz} time). In the second chart, bars go up when you won more often than your ` +
-      `${avg.toFixed(1)}% average in that hour, and down when you won less often.`;
+      T(`By the hour each game started ({0} time). In the second chart, bars go up when you won more often than your `, [tz]) +
+      T(`{0}% average in that hour, and down when you won less often.`, [avg.toFixed(1)]);
 
-    makeChart("#hours-games", "Games played per hour. The numbers are in the table below.", {
+    makeChart("#hours-games", T("Games played per hour. The numbers are in the table below."), {
       type: "bar",
       data: { labels, datasets: [{ data: rows.map((r) => r.games), backgroundColor: cssVar("--volume"), ...BAR_STYLE }] },
       options: merge(baseOptions((i) => ({
         title: hourName(rows[i].hour),
-        rows: [{ color: cssVar("--volume"), value: n(rows[i].games), label: "games" }, { value: pct(winRate(rows[i]), 1), label: "win rate" }],
+        rows: [{ color: cssVar("--volume"), value: n(rows[i].games), label: T("games") }, { value: pct(winRate(rows[i]), 1), label: T("win rate") }],
       })), { scales: { y: { beginAtZero: true, ticks: { precision: 0, callback: (v) => n(v) } } } }),
     });
 
@@ -672,7 +676,7 @@ export function createReport(DATA, hooks) {
     const lo = Math.min(avg, ...present), hi = Math.max(avg, ...present);
     const pad = Math.max(2, (hi - lo) * 0.1);
     const colorOf = (i) => (values[i] >= avg ? cssVar("--win") : cssVar("--loss"));
-    makeChart("#hours-win", "Win rate by hour compared with your average. The numbers are in the table below.", {
+    makeChart("#hours-win", T("Win rate by hour compared with your average. The numbers are in the table below."), {
       type: "bar",
       data: {
         labels,
@@ -689,11 +693,11 @@ export function createReport(DATA, hooks) {
         return {
           title: hourName(r.hour),
           rows: [
-            { color: colorOf(i), value: pct(winRate(r), 1), label: "win rate" },
-            { value: `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} pts`, label: "vs your average" },
-            { value: n(r.games), label: "games" },
+            { color: colorOf(i), value: pct(winRate(r), 1), label: T("win rate") },
+            { value: T(`{0}{1} pts`, [diff >= 0 ? "+" : "−", Math.abs(diff).toFixed(1)]), label: T("vs your average") },
+            { value: n(r.games), label: T("games") },
           ],
-          note: r.games < SMALL ? "Few games: treat with care" : null,
+          note: r.games < SMALL ? T("Few games: treat with care") : null,
         };
       }), {
         scales: { y: { min: Math.floor(lo - pad), max: Math.ceil(hi + pad), ticks: { callback: (v) => v + "%" } } },
@@ -702,96 +706,94 @@ export function createReport(DATA, hooks) {
       plugins: [baselinePlugin],
     });
 
-    const headers = [{ text: "Hour" }, { text: "Games", num: true }, { text: "Wins", num: true }, { text: "Draws", num: true }, { text: "Losses", num: true }, { text: "Win %", num: true }];
+    const headers = [{ text: T("Hour") }, { text: T("Games"), num: true }, { text: T("Wins"), num: true }, { text: T("Draws"), num: true }, { text: T("Losses"), num: true }, { text: T("Win %"), num: true }];
     $("#hours-table").replaceChildren(table(headers, rows.filter((r) => r.games).map((r) => [hourName(r.hour), n(r.games), n(r.win), n(r.draw), n(r.loss), pctCell(r)])));
   }
 
   function renderTilt(S) {
-    const T = S.tilt;
+    const TILT = S.tilt;
     const names = {
-      "0": "Fresh: no loss right before",
-      "1": "After 1 loss in a row",
-      "2": "After 2 losses in a row",
-      "3+": "After 3+ losses in a row",
+      "0": T("Fresh: no loss right before"),
+      "1": T("After 1 loss in a row"),
+      "2": T("After 2 losses in a row"),
+      "3+": T("After 3+ losses in a row"),
     };
     const box = $("#tilt");
     box.replaceChildren();
     const more = ["#tilt-after", "#tilt-number-win", "#tilt-number-acc", "#tilt-number-table"];
-    if (!T.sessions) {
-      box.append(el("p", "empty", "No live games here."));
+    if (!TILT.sessions) {
+      box.append(el("p", "empty", T("No live games here.")));
       $("#tilt-note").textContent = $("#tilt-more-note").textContent = "";
       more.forEach((selector) => $(selector).replaceChildren());
       return;
     }
-    const accuracyText = (r) => (r.accuracy == null ? "" : ` · accuracy ${fmt1(r.accuracy)}`);
-    box.append(...rankedList(T.buckets.map((b) => ({
+    const accuracyText = (r) => (r.accuracy == null ? "" : T(` · accuracy {0}`, [fmt1(r.accuracy)]));
+    box.append(...rankedList(TILT.buckets.map((b) => ({
       name: names[b.label],
       value: winRate(b) || 0,
       figure: pct(winRate(b), 1),
-      sub: `${n(b.games)} games${accuracyText(b)}`,
+      sub: T(`{0} games{1}`, [n(b.games), accuracyText(b)]),
       small: b.games < SMALL,
-      tip: () => ({ ...wdlTip(names[b.label], b), note: `${n(b.games)} games${accuracyText(b)}` }),
+      tip: () => ({ ...wdlTip(names[b.label], b), note: T(`{0} games{1}`, [n(b.games), accuracyText(b)]) }),
     })), "var(--win)", 1).children);
     $("#tilt-note").textContent =
-      `Bars show win rate on a 0–100% scale. ${n(T.sessions)} sessions, ${T.avg_games.toFixed(1)} games each on average, ` +
-      `longest ${n(T.max_games)} games. A break of ${DATA.settings.session_gap_minutes}+ minutes between games starts a new session; ` +
-      `a win or a draw resets the streak. Daily games are left out.`;
+      T(`Bars show win rate on a 0–100% scale. {0} sessions, {1} games each on average, longest {2} games. A break of {3}+ minutes between games starts a new session; a win or a draw resets the streak. Daily games are left out.`,
+        [n(TILT.sessions), TILT.avg_games.toFixed(1), n(TILT.max_games), DATA.settings.session_gap_minutes]);
 
     // The game right after a win / draw / loss, compared with the first game of a session.
-    const afterNames = { first: "First game of a session", win: "Right after a win", draw: "Right after a draw", loss: "Right after a loss" };
+    const afterNames = { first: T("First game of a session"), win: T("Right after a win"), draw: T("Right after a draw"), loss: T("Right after a loss") };
     const afterHeaders = [
-      { text: "Game" }, { text: "Games", num: true }, { text: "Win %", num: true }, { text: "Accuracy", num: true },
-      { text: "Seconds per move", num: true }, { text: "", width: "22%" },
+      { text: T("Game") }, { text: T("Games"), num: true }, { text: T("Win %"), num: true }, { text: T("Accuracy"), num: true },
+      { text: T("Seconds per move"), num: true }, { text: "", width: "22%" },
     ];
-    $("#tilt-after").replaceChildren(table(afterHeaders, T.after.filter((r) => r.games).map((r) => ({
+    $("#tilt-after").replaceChildren(table(afterHeaders, TILT.after.filter((r) => r.games).map((r) => ({
       cells: [afterNames[r.label], n(r.games), pctCell(r), { text: fmt1(r.accuracy), cls: r.analyzed < SMALL ? "small" : null },
         r.seconds_per_move == null ? "–" : `${r.seconds_per_move.toFixed(2)} s`, thinBar(r)],
       tip: () => wdlTip(afterNames[r.label], r),
     }))));
 
     // Win rate and accuracy by game number in the session, as bars from the average.
-    const rows = T.by_number;
+    const rows = TILT.by_number;
     const labels = rows.map((r) => r.label);
     const total = rows.reduce((t, r) => ({ games: t.games + r.games, win: t.win + r.win }), { games: 0, win: 0 });
     const winValues = rows.map((r) => (r.games ? winRate(r) * 100 : null));
     const avgWin = winRate(total) * 100;
-    const gameName = (i) => `Game ${labels[i]} of a session`;
-    vsAverageChart("#tilt-number-win", "Win rate by game number in the session. The numbers are in the table below.",
+    const gameName = (i) => T(`Game {0} of a session`, [labels[i]]);
+    vsAverageChart("#tilt-number-win", T("Win rate by game number in the session. The numbers are in the table below."),
       labels, winValues, avgWin, rows.map((r) => r.games), (i, color) => ({
         title: gameName(i),
         rows: [
-          { color, value: pct(winRate(rows[i]), 1), label: "win rate" },
-          { value: `${winValues[i] >= avgWin ? "+" : "−"}${Math.abs(winValues[i] - avgWin).toFixed(1)} pts`, label: "vs your average" },
-          { value: n(rows[i].games), label: "games" },
+          { color, value: pct(winRate(rows[i]), 1), label: T("win rate") },
+          { value: T(`{0}{1} pts`, [winValues[i] >= avgWin ? "+" : "−", Math.abs(winValues[i] - avgWin).toFixed(1)]), label: T("vs your average") },
+          { value: n(rows[i].games), label: T("games") },
         ],
-        note: rows[i].games < SMALL ? "Few games: treat with care" : null,
+        note: rows[i].games < SMALL ? T("Few games: treat with care") : null,
       }), "%");
     const analyzed = rows.reduce((t, r) => t + r.analyzed, 0);
     const accValues = rows.map((r) => (r.analyzed ? r.accuracy : null));
     const avgAcc = analyzed ? rows.reduce((t, r) => t + (r.analyzed ? r.accuracy * r.analyzed : 0), 0) / analyzed : null;
     if (avgAcc == null) {
-      $("#tilt-number-acc").replaceChildren(el("p", "empty", "Needs engine analysis: double-click analyze.bat."));
+      $("#tilt-number-acc").replaceChildren(el("p", "empty", T("Needs Stockfish's analysis: press Update now.")));
     } else {
-      vsAverageChart("#tilt-number-acc", "Accuracy by game number in the session. The numbers are in the table below.",
+      vsAverageChart("#tilt-number-acc", T("Accuracy by game number in the session. The numbers are in the table below."),
         labels, accValues, avgAcc, rows.map((r) => r.analyzed), (i, color) => ({
           title: gameName(i),
           rows: [
-            { color, value: fmt1(accValues[i]), label: "accuracy" },
-            { value: `${accValues[i] >= avgAcc ? "+" : "−"}${Math.abs(accValues[i] - avgAcc).toFixed(1)}`, label: "vs your average" },
-            { value: n(rows[i].analyzed), label: "analyzed games" },
+            { color, value: fmt1(accValues[i]), label: T("accuracy") },
+            { value: `${accValues[i] >= avgAcc ? "+" : "−"}${Math.abs(accValues[i] - avgAcc).toFixed(1)}`, label: T("vs your average") },
+            { value: n(rows[i].analyzed), label: T("analyzed games") },
           ],
-          note: rows[i].analyzed < SMALL ? "Few games: treat with care" : null,
+          note: rows[i].analyzed < SMALL ? T("Few games: treat with care") : null,
         }), "");
     }
-    const numberHeaders = [{ text: "Game in the session" }, { text: "Games", num: true }, { text: "Win %", num: true }, { text: "Accuracy", num: true }];
+    const numberHeaders = [{ text: T("Game in the session") }, { text: T("Games"), num: true }, { text: T("Win %"), num: true }, { text: T("Accuracy"), num: true }];
     $("#tilt-number-table").replaceChildren(table(numberHeaders, rows.filter((r) => r.games).map((r) => [
       r.label, n(r.games), pctCell(r), { text: fmt1(r.accuracy), cls: r.analyzed < SMALL ? "small" : null },
     ])));
     $("#tilt-more-note").textContent =
-      `The baseline in both charts is your average${avgAcc == null ? "" : ` (win rate ${avgWin.toFixed(1)}%, accuracy ${avgAcc.toFixed(1)})`}. ` +
-      `Faded bars and lighter numbers: fewer than ${SMALL} games; game numbers with fewer than ${MIN_CHART_GAMES} games are only in the table. ` +
-      "Accuracy only counts analyzed games. Seconds per move = the time " +
-      "you used divided by your moves, from the clock. In \"All games\" it mixes time controls, so compare it inside Bullet, Blitz or Rapid.";
+      T(`The baseline in both charts is your average{0}. `, [avgAcc == null ? "" : T(` (win rate {0}%, accuracy {1})`, [avgWin.toFixed(1), avgAcc.toFixed(1)])]) +
+      T(`Faded bars and lighter numbers: fewer than {0} games; game numbers with fewer than {1} games are only in the table. `, [SMALL, MIN_CHART_GAMES]) +
+      T("Accuracy only counts analyzed games. Seconds per move = the time you used divided by your moves, from the clock. In \"All games\" it mixes time controls, so compare it inside Bullet, Blitz or Rapid.");
   }
 
   function renderRatings() {
@@ -800,7 +802,7 @@ export function createReport(DATA, hooks) {
     const legendBox = $("#rating-legend");
     legendBox.replaceChildren();
     if (!shown.length) {
-      $("#rating-chart").replaceChildren(el("p", "empty", "No rated games here."));
+      $("#rating-chart").replaceChildren(el("p", "empty", T("No rated games here.")));
       $("#rating-table").replaceChildren();
       return;
     }
@@ -823,8 +825,8 @@ export function createReport(DATA, hooks) {
       pointHoverBorderColor: cssVar("--surface"),
       tension: 0,
     }));
-    const shortDate = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    makeChart("#rating-chart", "Rating over time. Month-end values are in the table below.", {
+    const shortDate = (ms) => new Date(ms).toLocaleDateString(LOCALE, { month: "short", day: "numeric", timeZone: "UTC" });
+    makeChart("#rating-chart", T("Rating over time. Month-end values are in the table below."), {
       type: "line",
       data: { datasets },
       options: merge(baseOptions((i, points) => ({
@@ -843,7 +845,7 @@ export function createReport(DATA, hooks) {
 
     const lastDayOfMonth = {};
     R.days.forEach((day, i) => { lastDayOfMonth[day.slice(0, 7)] = i; });
-    const headers = [{ text: "Month" }, ...shown.map((tc) => ({ text: cap(tc), num: true }))];
+    const headers = [{ text: T("Month") }, ...shown.map((tc) => ({ text: cap(tc), num: true }))];
     const rows = Object.entries(lastDayOfMonth).map(([month, i]) => [
       fmtDate(month + "-01", { month: "long", year: "numeric" }),
       ...shown.map((tc) => (R.series[tc][i] == null ? "–" : n(R.series[tc][i]))),
@@ -854,25 +856,25 @@ export function createReport(DATA, hooks) {
   // ---------------------------------------------------------------- engine sections (Phase 2)
   function renderAccuracy(S) {
     const E = S.engine;
-    $("#acc-sub").textContent = "How close your moves were to Stockfish's choice, from 0 to 100.";
+    $("#acc-sub").textContent = T("How close your moves were to Stockfish's choice, from 0 to 100.");
     if (!engineGate("#acc-body", E)) return;
     const s = E.summary;
-    const partial = E.games < E.total ? ` (the newest ${n(E.games)} of ${n(E.total)})` : "";
-    $("#acc-sub").textContent += ` Based on ${n(E.games)} analyzed games${partial}, ${fmtDate(E.first_day)} – ${fmtDate(E.last_day)}.`;
+    const partial = E.games < E.total ? T(` (the newest {0} of {1})`, [n(E.games), n(E.total)]) : "";
+    $("#acc-sub").textContent += T(` Based on {0} analyzed games{1}, {2} – {3}.`, [n(E.games), partial, fmtDate(E.first_day), fmtDate(E.last_day)]);
     $("#acc-kpis").replaceChildren(
-      kpi("Your accuracy", fmt1(s.accuracy), `opponents ${fmt1(s.opp_accuracy)}`),
-      kpi("Centipawn loss per move", fmt0(s.acpl), `opponents ${fmt0(s.opp_acpl)} · lower is better`),
-      kpi("Blunders", fmt1(per100(s.blunder, s.moves)), `per 100 moves · ${fmt1(s.blunder / s.games)} per game`),
-      kpi("Mistakes", fmt1(per100(s.mistake, s.moves)), `per 100 moves · inaccuracies ${fmt1(per100(s.inaccuracy, s.moves))}`),
+      kpi(T("Your accuracy"), fmt1(s.accuracy), T(`opponents {0}`, [fmt1(s.opp_accuracy)])),
+      kpi(T("Centipawn loss per move"), fmt0(s.acpl), T(`opponents {0} · lower is better`, [fmt0(s.opp_acpl)])),
+      kpi(T("Blunders"), fmt1(per100(s.blunder, s.moves)), T(`per 100 moves · {0} per game`, [fmt1(s.blunder / s.games)])),
+      kpi(T("Mistakes"), fmt1(per100(s.mistake, s.moves)), T(`per 100 moves · inaccuracies {0}`, [fmt1(per100(s.inaccuracy, s.moves))])),
     );
 
     if (scope === "all" && E.by_time_class.length > 1) {
       const headers = [
-        { text: "Time class" }, { text: "Games", num: true }, { text: "Your accuracy", num: true }, { text: "Opponents", num: true },
-        { text: "Centipawn loss", num: true }, { text: "Inaccuracies /100", num: true }, { text: "Mistakes /100", num: true },
-        { text: "Blunders /100", num: true },
+        { text: T("Time class") }, { text: T("Games"), num: true }, { text: T("Your accuracy"), num: true }, { text: T("Opponents"), num: true },
+        { text: T("Centipawn loss"), num: true }, { text: T("Inaccuracies /100"), num: true }, { text: T("Mistakes /100"), num: true },
+        { text: T("Blunders /100"), num: true },
       ];
-      $("#acc-tc").replaceChildren(el("h3", null, "By time class"), scrollBox(table(headers, E.by_time_class.map((r) => {
+      $("#acc-tc").replaceChildren(el("h3", null, T("By time class")), scrollBox(table(headers, E.by_time_class.map((r) => {
         const small = r.games < SMALL ? "small" : null;
         return [cap(r.label), n(r.games), { text: fmt1(r.accuracy), cls: small }, { text: fmt1(r.opp_accuracy), cls: small },
           { text: fmt0(r.acpl), cls: small }, fmt1(per100(r.inaccuracy, r.moves)), fmt1(per100(r.mistake, r.moves)),
@@ -886,14 +888,14 @@ export function createReport(DATA, hooks) {
     const W = E.weekly;
     const xs = W.map((w) => Date.parse(w.week + "T00:00:00Z"));
     const lines = [
-      { key: "accuracy", label: "You", color: cssVar("--me") },
-      { key: "opp_accuracy", label: "Opponents", color: cssVar("--volume") },
+      { key: "accuracy", label: T("You"), color: cssVar("--me") },
+      { key: "opp_accuracy", label: T("Opponents"), color: cssVar("--volume") },
     ];
     const values = W.flatMap((w) => [w.accuracy, w.opp_accuracy]).filter((v) => v != null);
     const yRange = niceRange(Math.min(...values) - 1, Math.max(...values) + 1, 0, 100);
     const sparse = W.filter((w) => w.games).length <= 12;
     $("#acc-legend").replaceChildren(legend(lines.map((l) => [l.color, l.label]), "line"));
-    makeChart("#acc-chart", "Average accuracy per week, yours and your opponents'. The numbers are in the table below.", {
+    makeChart("#acc-chart", T("Average accuracy per week, yours and your opponents'. The numbers are in the table below."), {
       type: "line",
       data: {
         datasets: lines.map((l) => ({
@@ -918,7 +920,7 @@ export function createReport(DATA, hooks) {
         return {
           title: weekName(w.week),
           rows: lines.map((l) => ({ color: l.color, value: fmt1(w[l.key]), label: l.label.toLowerCase() })),
-          note: `${n(w.games)} games` + (w.games < SMALL ? " · few games, treat with care" : ""),
+          note: T(`{0} games`, [n(w.games)]) + (w.games < SMALL ? T(" · few games, treat with care") : ""),
         };
       }), {
         layout: { padding: { top: 8, right: 110 } },
@@ -930,27 +932,27 @@ export function createReport(DATA, hooks) {
       }),
       plugins: [crosshairPlugin, endLabelPlugin],
     });
-    const weekHeaders = [{ text: "Week" }, { text: "Games", num: true }, { text: "Your accuracy", num: true }, { text: "Opponents", num: true }];
+    const weekHeaders = [{ text: T("Week") }, { text: T("Games"), num: true }, { text: T("Your accuracy"), num: true }, { text: T("Opponents"), num: true }];
     $("#acc-table").replaceChildren(table(weekHeaders, W.filter((w) => w.games).map((w) => [
       weekName(w.week), n(w.games), { text: fmt1(w.accuracy), cls: w.games < SMALL ? "small" : null }, fmt1(w.opp_accuracy),
     ])));
 
     const c = E.chesscom;
     const compare = c.games
-      ? ` On the ${n(c.games)} of these games where you also ran chess.com's Game Review, chess.com gave you ${fmt1(c.theirs)} on average and this report ${fmt1(c.ours)}.`
+      ? T(` On the {0} of these games where you also ran chess.com's Game Review, chess.com gave you {1} on average and this report {2}.`, [n(c.games), fmt1(c.theirs), fmt1(c.ours)])
       : "";
     $("#acc-note").textContent =
-      `Accuracy uses Lichess's published formula, so it is close to chess.com's Game Review but not the same.${compare} ` +
-      "An inaccuracy, mistake or blunder is a move that dropped your winning chances by 5, 10 or 15+ points. " +
-      `Engine: ${DATA.engine.name}, looking at ${n(DATA.engine.nodes)} positions for every position of your games.`;
+      T(`Accuracy uses Lichess's published formula, so it is close to chess.com's Game Review but not the same.{0} `, [compare]) +
+      T("An inaccuracy, mistake or blunder is a move that dropped your winning chances by 5, 10 or 15+ points. ") +
+      T(`Engine: {0}, looking at {1} positions for every position of your games.`, [DATA.engine.name, n(DATA.engine.nodes)]);
   }
 
   // Table rows shared by the phase and clock sections: rates per 100 moves made in open positions.
   function moveGroupTable(firstHeader, rows, nameOf) {
     const headers = [
-      { text: firstHeader }, { text: "Your moves", num: true }, { text: "Still open", num: true },
-      { text: "Inaccuracies /100", num: true }, { text: "Mistakes /100", num: true }, { text: "Blunders /100", num: true },
-      { text: "Move accuracy", num: true },
+      { text: firstHeader }, { text: T("Your moves"), num: true }, { text: T("Still open"), num: true },
+      { text: T("Inaccuracies /100"), num: true }, { text: T("Mistakes /100"), num: true }, { text: T("Blunders /100"), num: true },
+      { text: T("Move accuracy"), num: true },
     ];
     return table(headers, rows.map((r) => {
       const small = r.moves < SMALL_MOVES ? "small" : null;
@@ -964,8 +966,7 @@ export function createReport(DATA, hooks) {
     const E = S.engine;
     const st = DATA.settings;
     $("#phase-sub").textContent =
-      `Opening = moves 1–${st.opening_moves}. Endgame = ${st.endgame_pieces} or fewer queens, rooks, bishops and knights ` +
-      "left on the board, both sides together. Middlegame = everything in between.";
+      T(`Opening = moves 1–{0}. Endgame = {1} or fewer queens, rooks, bishops and knights left on the board, both sides together. Middlegame = everything in between.`, [st.opening_moves, st.endgame_pieces]);
     if (!engineGate("#phase-body", E)) return;
     const rows = E.phases;
     const rates = rows.map((r) => per100(r.blunder, r.moves));
@@ -974,18 +975,18 @@ export function createReport(DATA, hooks) {
       name: cap(r.label),
       value: rates[i] || 0,
       figure: fmt1(rates[i]),
-      sub: `${n(r.moves)} open moves`,
+      sub: T(`{0} open moves`, [n(r.moves)]),
       small: r.moves < SMALL_MOVES,
       tip: () => ({
         title: cap(r.label),
         rows: [
-          { color: "var(--critical)", value: fmt1(rates[i]), label: "blunders per 100 moves" },
-          { value: n(r.blunder), label: "blunders" },
-          { value: n(r.moves), label: "moves while the game was open" },
+          { color: "var(--critical)", value: fmt1(rates[i]), label: T("blunders per 100 moves") },
+          { value: n(r.blunder), label: T("blunders") },
+          { value: n(r.moves), label: T("moves while the game was open") },
         ],
       }),
     })), "var(--critical)", Math.max(...rates.map((v) => v || 0))).children);
-    $("#phase-table").replaceChildren(moveGroupTable("Phase", rows, (r) => cap(r.label)));
+    $("#phase-table").replaceChildren(moveGroupTable(T("Phase"), rows, (r) => cap(r.label)));
     $("#phase-body .open-note").textContent = openNote();
   }
 
@@ -999,47 +1000,47 @@ export function createReport(DATA, hooks) {
     const chartBox = $("#clock-chart");
     chartBox.style.height = charted.length < 2 ? "auto" : "";
     if (charted.length < 2) {  // one bar is not a comparison
-      chartBox.replaceChildren(el("p", "empty", "Too few moves with little time left to compare: in these games you rarely get short of time."));
-    } else makeChart("#clock-chart", "Blunders per 100 moves by the time you had left. The numbers are in the table below.", {
+      chartBox.replaceChildren(el("p", "empty", T("Too few moves with little time left to compare: in these games you rarely get short of time.")));
+    } else makeChart("#clock-chart", T("Blunders per 100 moves by the time you had left. The numbers are in the table below."), {
       type: "bar",
       data: {
-        labels: charted.map((r) => r.label),
+        labels: charted.map((r) => T(r.label)),
         datasets: [{ data: rates, backgroundColor: charted.map((r) => color + (r.moves < SMALL_MOVES ? "59" : "")), ...BAR_STYLE }],
       },
       options: merge(baseOptions((i) => ({
-        title: `${charted[i].label} left`,
+        title: T(`{0} left`, [T(charted[i].label)]),
         rows: [
-          { color, value: fmt1(rates[i]), label: "blunders per 100 moves" },
-          { value: n(charted[i].blunder), label: "blunders" },
-          { value: n(charted[i].moves), label: "moves while the game was open" },
+          { color, value: fmt1(rates[i]), label: T("blunders per 100 moves") },
+          { value: n(charted[i].blunder), label: T("blunders") },
+          { value: n(charted[i].moves), label: T("moves while the game was open") },
         ],
-        note: charted[i].moves < SMALL_MOVES ? "Few moves: treat with care" : null,
+        note: charted[i].moves < SMALL_MOVES ? T("Few moves: treat with care") : null,
       })), { scales: { y: { beginAtZero: true } } }),
     });
-    $("#clock-table").replaceChildren(moveGroupTable("Time left", rows, (r) => r.label));
+    $("#clock-table").replaceChildren(moveGroupTable(T("Time left"), rows, (r) => T(r.label)));
     $("#clock-body .open-note").textContent =
-      openNote() + ` The opening (moves 1–${DATA.settings.opening_moves}) is left out too: you nearly always have time there, ` +
-      "and its moves are rarely blunders, so they would make \"30 s or more\" look safer than the rest of the game. " +
-      "Time left = your clock when the move started. " +
-      `Faded bars and lighter numbers: fewer than ${n(SMALL_MOVES)} open moves; under ${SMALL} they are only in the table.`;
+      openNote() + T(` The opening (moves 1–{0}) is left out too: you nearly always have time there, `, [DATA.settings.opening_moves]) +
+      T("and its moves are rarely blunders, so they would make \"30 s or more\" look safer than the rest of the game. ") +
+      T("Time left = your clock when the move started. ") +
+      T(`Faded bars and lighter numbers: fewer than {0} open moves; under {1} they are only in the table.`, [n(SMALL_MOVES), SMALL]);
   }
 
-  const END_EVAL_NAMES = { winning: "Winning", equal: "About equal", losing: "Losing" };
+  const END_EVAL_NAMES = { winning: T("Winning"), equal: T("About equal"), losing: T("Losing") };
   const END_EVAL_COLORS = { winning: ["var(--win)", "#ffffff"], equal: ["var(--draw)", "#0b0b0b"], losing: ["var(--loss)", "#ffffff"] };
 
   function renderEnds(S) {
     const E = S.engine;
     const edge = (DATA.settings.decisive_eval_cp / 100).toFixed(1);
     $("#ends-sub").textContent =
-      `Stockfish's verdict on the final position of each of these games, from your side: winning (+${edge} pawns or better), ` +
-      `about equal, or losing (−${edge} or worse). For your losses, the last column says how often one of your last 3 moves ` +
-      "was a blunder. Your wins show how often the clock (or an opponent leaving) won you a game you were losing.";
+      T(`Stockfish's verdict on the final position of each of these games, from your side: winning (+{0} pawns or better), `, [edge]) +
+      T(`about equal, or losing (−{0} or worse). For your losses, the last column says how often one of your last 3 moves `, [edge]) +
+      T("was a blunder. Your wins show how often the clock (or an opponent leaving) won you a game you were losing.");
     if (!engineGate("#ends-body", E)) return;
     const box = $("#ends");
     box.replaceChildren();
     const groups = [
-      ["Your losses", "losses", E.end_evals, [["abandonment", "You abandoned the game"], ["timeout", "You ran out of time"]]],
-      ["Your wins", "wins", E.win_end_evals || {}, [["timeout", "Opponent ran out of time"], ["abandonment", "Opponent abandoned"]]],
+      [T("Your losses"), "losses", E.end_evals, [["abandonment", T("You abandoned the game")], ["timeout", T("You ran out of time")]]],
+      [T("Your wins"), "wins", E.win_end_evals || {}, [["timeout", T("Opponent ran out of time")], ["abandonment", T("Opponent abandoned")]]],
     ];
     for (const [heading, noun, evals, reasons] of groups) {
       const grid = el("div", "two");
@@ -1050,7 +1051,7 @@ export function createReport(DATA, hooks) {
         const column = el("div");
         column.append(el("h4", null, `${title} · ${n(d.total)} ${noun}`));
         if (!d.analyzed) {
-          column.append(el("p", "empty", d.total ? "None of these is analyzed yet." : "None here."));
+          column.append(el("p", "empty", d.total ? T("None of these is analyzed yet.") : T("None here.")));
           grid.append(column);
           continue;
         }
@@ -1058,8 +1059,8 @@ export function createReport(DATA, hooks) {
           segmentBar(d.rows.map((r) => ({ value: r.games, color: END_EVAL_COLORS[r.label][0], ink: END_EVAL_COLORS[r.label][1], label: END_EVAL_NAMES[r.label] })), d.analyzed),
           legend(d.rows.map((r) => [END_EVAL_COLORS[r.label][0], END_EVAL_NAMES[r.label]]), "box"),
         );
-        const headers = [{ text: "When it ended" }, { text: "Games", num: true }, { text: "Share", num: true },
-          ...(losses ? [{ text: "Blunder in last 3", num: true }] : [])];
+        const headers = [{ text: T("When it ended") }, { text: T("Games"), num: true }, { text: T("Share"), num: true },
+          ...(losses ? [{ text: T("Blunder in last 3"), num: true }] : [])];
         column.append(scrollBox(table(headers, d.rows.map((r) => [
           END_EVAL_NAMES[r.label], n(r.games), { text: pct(r.games / d.analyzed), cls: d.analyzed < SMALL ? "small" : null },
           ...(losses ? [r.games ? `${n(r.last3_blunder)} (${pct(r.last3_blunder / r.games)})` : "–"] : []),
@@ -1067,12 +1068,12 @@ export function createReport(DATA, hooks) {
         let text;
         if (losses) {
           const blundered = d.rows.reduce((sum, r) => sum + r.last3_blunder, 0);
-          text = `${n(blundered)} of these ${n(d.analyzed)} losses (${pct(blundered / d.analyzed)}) came right after a blunder in your last 3 moves.`;
+          text = T(`{0} of these {1} losses ({2}) came right after a blunder in your last 3 moves.`, [n(blundered), n(d.analyzed), pct(blundered / d.analyzed)]);
         } else {
           const losing = d.rows.find((r) => r.label === "losing").games;
-          text = `${n(losing)} of these ${n(d.analyzed)} wins (${pct(losing / d.analyzed)}) came when you were losing.`;
+          text = T(`{0} of these {1} wins ({2}) came when you were losing.`, [n(losing), n(d.analyzed), pct(losing / d.analyzed)]);
         }
-        if (d.analyzed < d.total) text += ` ${n(d.analyzed)} of the ${n(d.total)} are analyzed so far.`;
+        if (d.analyzed < d.total) text += T(` {0} of the {1} are analyzed so far.`, [n(d.analyzed), n(d.total)]);
         column.append(el("p", "note", text));
         grid.append(column);
       }
@@ -1082,21 +1083,21 @@ export function createReport(DATA, hooks) {
   }
 
   // ---------------------------------------------------------------- best moves
-  const KIND_NAMES = { brilliant: "Brilliant", great: "Great", missed: "Missed brilliant" };
+  const KIND_NAMES = { brilliant: T("Brilliant"), great: T("Great"), missed: T("Missed brilliant") };
   const MOTIF_NAMES = {
-    takes: "Took material your opponent left",
-    saves: "Saved an attacked piece",
-    other: "Everything else: defences, quiet only-moves, forced trades, attacks",
+    takes: T("Took material your opponent left"),
+    saves: T("Saved an attacked piece"),
+    other: T("Everything else: defences, quiet only-moves, forced trades, attacks"),
   };
   const RESULT_NAMES = {
-    my_brilliant: "With a Brilliant from you",
-    my_great: "With a Great move from you",
-    neither: "With neither",
-    opp_brilliant: "With a Brilliant from your opponent",
-    all: "All checked games",
+    my_brilliant: T("With a Brilliant from you"),
+    my_great: T("With a Great move from you"),
+    neither: T("With neither"),
+    opp_brilliant: T("With a Brilliant from your opponent"),
+    all: T("All checked games"),
   };
-  const RESULT_TEXT = { win: "You won", loss: "You lost", draw: "Draw" };
-  const PIECE_WORDS = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+  const RESULT_TEXT = { win: T("You won"), loss: T("You lost"), draw: T("Draw") };
+  const PIECE_WORDS = { p: T("pawn"), n: T("knight"), b: T("bishop"), r: T("rook"), q: T("queen"), k: T("king") };
   // Best moves are only known in the games where Stockfish has checked the second-best move of every candidate
   // (games_great). Until almost all games of a group are checked, its numbers stay hidden: the games that get
   // finished first (short ones with nothing for Stockfish to check) aren't typical, so rates would be wrong.
@@ -1106,7 +1107,7 @@ export function createReport(DATA, hooks) {
   const rate100 = (group, kind, who) => (greatReady(group) ? per100(group[who][kind], group.games_great) : null);
   const per1000 = (count, moves) => (moves ? (count / moves) * 1000 : null);
   const greatPending = (group) =>
-    `Best moves: ${n(group.games_great)} of ${n(group.games)} games checked so far. Run analyze.bat to check the rest (Stockfish looks at the second-best move).`;
+    T(`Best moves: {0} of {1} games checked so far. The next update checks the rest (Stockfish looks at the second-best move).`, [n(group.games_great), n(group.games)]);
 
   // An eval in centipawns for the player who moved, as pawns: +0.4, −2.1, or +M3 for a forced mate.
   function fmtEval(cp) {
@@ -1117,7 +1118,7 @@ export function createReport(DATA, hooks) {
     return sign + (Math.abs(cp) / 100).toFixed(1);
   }
   const signedPawns = (cp) => (cp >= 0 ? "+" : "−") + Math.abs(cp / 100);
-  const pawnsWorth = (value) => (value === 1 ? "1 pawn's worth" : `${value} pawns' worth`);
+  const pawnsWorth = (value) => (value === 1 ? T("1 pawn's worth") : T(`{0} pawns' worth`, [value]));
 
   function badge(kind) {
     const box = el("span", "badge");
@@ -1130,39 +1131,39 @@ export function createReport(DATA, hooks) {
   function renderBest(S) {
     const B = S.best;
     $("#best-sub").textContent =
-      "Your Brilliant and Great moves, and your opponents', judged by the same rules (they are explained at the bottom).";
+      T("Your Brilliant and Great moves, and your opponents', judged by the same rules (they are explained at the bottom).");
     if (!engineGate("#best-body", B)) return;
     const sum = { ...B.summary, games: B.games, games_great: B.games_great };  // for rate100 and greatReady
     const ready = greatReady(sum);
-    $("#best-sub").textContent += ` Based on ${n(B.games)} analyzed games.`;
+    $("#best-sub").textContent += T(` Based on {0} analyzed games.`, [n(B.games)]);
 
     const results = Object.fromEntries(B.results.map((r) => [r.label, r]));
     const counters = B.counterattacks || { brilliant: { me: 0, opp: 0 }, missed: { me: 0, opp: 0 } };
     const realBrilliants = sum.me.brilliant - counters.brilliant.me;
     // Counterattacks only exist with BRILLIANT_COUNTER_CAPTURES = False: then say how many of the moves they are.
-    const realNote = counters.brilliant.me ? `, ${n(realBrilliants)} of them real sacrifices` : "";
+    const realNote = counters.brilliant.me ? T(`, {0} of them real sacrifices`, [n(realBrilliants)]) : "";
     const counterNote = counters.brilliant.me
-      ? `Of your ${n(sum.me.brilliant)} Brilliant moves, ${n(realBrilliants)} are real sacrifices (the material stays lost) and ` +
-        `${n(counters.brilliant.me)} are counterattacks: if your opponent takes, you win material back elsewhere. `
+      ? T(`Of your {0} Brilliant moves, {1} are real sacrifices (the material stays lost) and `, [n(sum.me.brilliant), n(realBrilliants)]) +
+        T(`{0} are counterattacks: if your opponent takes, you win material back elsewhere. `, [n(counters.brilliant.me)])
       : "";
-    const waiting = `waiting for analyze.bat · ${n(B.games_great)} of ${n(B.games)} games checked`;
+    const waiting = T(`waiting for the next update · {0} of {1} games checked`, [n(B.games_great), n(B.games)]);
     $("#best-kpis").replaceChildren(
-      kpi("Brilliant moves", ready ? fmt1(rate100(sum, "brilliant", "me")) : "–",
-        ready ? `per 100 games · opponents ${fmt1(rate100(sum, "brilliant", "opp"))} · ${n(sum.me.brilliant)} in total${realNote}` : waiting),
-      kpi("Great moves", ready ? fmt1(rate100(sum, "great", "me")) : "–",
-        ready ? `per 100 games · opponents ${fmt1(rate100(sum, "great", "opp"))} · ${n(sum.me.great)} in total` : waiting),
-      kpi("Missed brilliants", ready ? fmt1(rate100(sum, "missed", "me")) : "–",
-        ready ? `per 100 games · opponents ${fmt1(rate100(sum, "missed", "opp"))}` : waiting),
-      kpi("Win rate in games with your Brilliant", ready && results.my_brilliant.games ? pct(winRate(results.my_brilliant)) : "–",
-        ready ? `${n(results.my_brilliant.games)} games · ${pct(winRate(results.all))} in all checked games` : waiting),
+      kpi(T("Brilliant moves"), ready ? fmt1(rate100(sum, "brilliant", "me")) : "–",
+        ready ? T(`per 100 games · opponents {0} · {1} in total{2}`, [fmt1(rate100(sum, "brilliant", "opp")), n(sum.me.brilliant), realNote]) : waiting),
+      kpi(T("Great moves"), ready ? fmt1(rate100(sum, "great", "me")) : "–",
+        ready ? T(`per 100 games · opponents {0} · {1} in total`, [fmt1(rate100(sum, "great", "opp")), n(sum.me.great)]) : waiting),
+      kpi(T("Missed brilliants"), ready ? fmt1(rate100(sum, "missed", "me")) : "–",
+        ready ? T(`per 100 games · opponents {0}`, [fmt1(rate100(sum, "missed", "opp"))]) : waiting),
+      kpi(T("Win rate in games with your Brilliant"), ready && results.my_brilliant.games ? pct(winRate(results.my_brilliant)) : "–",
+        ready ? T(`{0} games · {1} in all checked games`, [n(results.my_brilliant.games), pct(winRate(results.all))]) : waiting),
     );
 
     if (scope === "all" && B.by_time_class.length > 1) {
       const headers = [
-        { text: "Time class" }, { text: "Games", num: true }, { text: "Brilliant /100", num: true }, { text: "Opponents", num: true },
-        { text: "Great /100", num: true }, { text: "Opponents", num: true }, { text: "Missed brilliants /100", num: true },
+        { text: T("Time class") }, { text: T("Games"), num: true }, { text: T("Brilliant /100"), num: true }, { text: T("Opponents"), num: true },
+        { text: T("Great /100"), num: true }, { text: T("Opponents"), num: true }, { text: T("Missed brilliants /100"), num: true },
       ];
-      $("#best-tc").replaceChildren(el("h3", null, "By time class"), scrollBox(table(headers, B.by_time_class.map((r) => {
+      $("#best-tc").replaceChildren(el("h3", null, T("By time class")), scrollBox(table(headers, B.by_time_class.map((r) => {
         const small = r.games < SMALL ? "small" : null;
         const greatSmall = r.games_great < SMALL ? "small" : null;
         return [cap(r.label), n(r.games),
@@ -1174,12 +1175,12 @@ export function createReport(DATA, hooks) {
       $("#best-tc").replaceChildren();
     }
 
-    const lines = [{ who: "me", label: "You", color: cssVar("--me") }, { who: "opp", label: "Opponents", color: cssVar("--volume") }];
+    const lines = [{ who: "me", label: T("You"), color: cssVar("--me") }, { who: "opp", label: T("Opponents"), color: cssVar("--volume") }];
     $("#best-legend").replaceChildren(legend(lines.map((l) => [l.color, l.label]), "line"));
     for (const kind of ["brilliant", "great"]) bestMonthlyChart(`#best-chart-${kind}`, B.monthly, kind, lines);
     const monthHeaders = [
-      { text: "Month" }, { text: "Games", num: true }, { text: "Your Brilliants /100", num: true }, { text: "Opponents", num: true },
-      { text: "Your Great moves /100", num: true }, { text: "Opponents", num: true },
+      { text: T("Month") }, { text: T("Games"), num: true }, { text: T("Your Brilliants /100"), num: true }, { text: T("Opponents"), num: true },
+      { text: T("Your Great moves /100"), num: true }, { text: T("Opponents"), num: true },
     ];
     $("#best-monthly").replaceChildren(table(monthHeaders, B.monthly.filter((m) => m.games).map((m) => [
       fmtDate(m.month + "-01", { month: "long", year: "numeric" }), n(m.games),
@@ -1189,8 +1190,8 @@ export function createReport(DATA, hooks) {
 
     const mineTotal = B.pieces.reduce((t, p) => t + p.me, 0);
     $("#best-pieces").replaceChildren(table(
-      [{ text: "Piece given up" }, { text: "Your Brilliants", num: true }, { text: "Share", num: true },
-        { text: "Opponents' Brilliants", num: true }, { text: "Your missed", num: true }],
+      [{ text: T("Piece given up") }, { text: T("Your Brilliants"), num: true }, { text: T("Share"), num: true },
+        { text: T("Opponents' Brilliants"), num: true }, { text: T("Your missed"), num: true }],
       B.pieces.map((p) => [cap(p.piece), n(p.me), pct(mineTotal ? p.me / mineTotal : null), n(p.opp), n(p.missed)]),
     ));
 
@@ -1198,18 +1199,18 @@ export function createReport(DATA, hooks) {
       const total = (who) => B.motifs.reduce((t, m) => t + m[who], 0);
       const [me, opp] = [total("me"), total("opp")];
       $("#best-motifs").replaceChildren(table(
-        [{ text: "Kind of Great move" }, { text: "You", num: true }, { text: "Share", num: true }, { text: "Opponents", num: true }, { text: "Share", num: true }],
+        [{ text: T("Kind of Great move") }, { text: T("You"), num: true }, { text: T("Share"), num: true }, { text: T("Opponents"), num: true }, { text: T("Share"), num: true }],
         B.motifs.map((m) => [MOTIF_NAMES[m.motif], n(m.me), pct(me ? m.me / me : null), n(m.opp), pct(opp ? m.opp / opp : null)]),
       ));
     } else {
       $("#best-motifs").replaceChildren(el("p", "empty", greatPending(B)));
     }
 
-    $("#best-phases").replaceChildren(bestGroupTable("Phase", B.phases, (r) => cap(r.label), ready));
-    $("#best-clock").replaceChildren(bestGroupTable("Time left", B.clock.filter((r) => r.moves), (r) => r.label, ready));
+    $("#best-phases").replaceChildren(bestGroupTable(T("Phase"), B.phases, (r) => cap(r.label), ready));
+    $("#best-clock").replaceChildren(bestGroupTable(T("Time left"), B.clock.filter((r) => r.moves), (r) => r.label, ready));
 
     const resultHeaders = [
-      { text: "Games" }, { text: "Games", num: true }, { text: "Win %", num: true }, { text: "Score", num: true }, { text: "", width: "24%" },
+      { text: T("Games") }, { text: T("Games"), num: true }, { text: T("Win %"), num: true }, { text: T("Score"), num: true }, { text: "", width: "24%" },
     ];
     $("#best-results").replaceChildren(ready ? table(resultHeaders, B.results.map((r) => ({
       cells: [RESULT_NAMES[r.label], n(r.games), pctCell(r), pctCell(r, scoreOf(r)), thinBar(r)],
@@ -1217,10 +1218,10 @@ export function createReport(DATA, hooks) {
     }))) : el("p", "empty", greatPending(B)));
 
     $("#best-note").textContent = counterNote +
-      "Per 100 games counts moves, not games: two Brilliant moves in one game count twice. Per 1,000 moves compares phases " +
-      "and clock times fairly, because you make different numbers of moves in each. Time left = your clock when the move started. " +
-      `Lighter numbers: fewer than ${SMALL} games (${n(SMALL_MOVES)} moves for the phase and clock tables). ` +
-      "Win rates in games with a Brilliant or Great move show a link, not a cause: these moves come up more in some kinds of games." +
+      T("Per 100 games counts moves, not games: two Brilliant moves in one game count twice. Per 1,000 moves compares phases and clock times fairly, because you make different numbers of moves in each. ") +
+      T("Time left = your clock when the move started. ") +
+      T(`Lighter numbers: fewer than {0} games ({1} moves for the phase and clock tables). `, [SMALL, n(SMALL_MOVES)]) +
+      T("Win rates in games with a Brilliant or Great move show a link, not a cause: these moves come up more in some kinds of games.") +
       (ready ? "" : " " + greatPending(B));
     $("#best-defs").replaceChildren(...bestDefinitions().map((text) => el("li", null, text)));
   }
@@ -1232,13 +1233,13 @@ export function createReport(DATA, hooks) {
     if (months.filter(counted).length < 2) {  // one month is a dot, not a line
       chartBox.style.height = "auto";
       const total = months.reduce((t, m) => ({ games: t.games + m.games, games_great: t.games_great + m.games_great }), { games: 0, games_great: 0 });
-      chartBox.replaceChildren(el("p", "empty", !greatReady(total) ? greatPending(total) : "Not enough games per month to chart yet."));
+      chartBox.replaceChildren(el("p", "empty", !greatReady(total) ? greatPending(total) : T("Not enough games per month to chart yet.")));
       return;
     }
     chartBox.style.height = "";
     const labels = months.map((m) => fmtDate(m.month + "-01", { month: "short", year: "2-digit" }));
     const value = (m, who) => (counted(m) ? rate100(m, kind, who) : null);
-    makeChart(selector, `${KIND_NAMES[kind]} moves per 100 games, yours and your opponents', by month. The numbers are in the table below.`, {
+    makeChart(selector, T(`{0} moves per 100 games, yours and your opponents', by month. The numbers are in the table below.`, [KIND_NAMES[kind]]), {
       type: "line",
       data: {
         labels,
@@ -1265,8 +1266,8 @@ export function createReport(DATA, hooks) {
         if (!counted(m)) return null;
         return {
           title: fmtDate(m.month + "-01", { month: "long", year: "numeric" }),
-          rows: lines.map((l) => ({ color: l.color, value: fmt1(value(m, l.who)), label: `${l.label.toLowerCase()} · ${n(m[l.who][kind])} moves` })),
-          note: `per 100 games · ${n(gamesFor(m))} games` + (gamesFor(m) < SMALL ? " · few games, treat with care" : ""),
+          rows: lines.map((l) => ({ color: l.color, value: fmt1(value(m, l.who)), label: T(`{0} · {1} moves`, [l.label.toLowerCase(), n(m[l.who][kind])]) })),
+          note: T(`per 100 games · {0} games`, [n(gamesFor(m))]) + (gamesFor(m) < SMALL ? T(" · few games, treat with care") : ""),
         };
       }), { scales: { y: { beginAtZero: true, ticks: { callback: (v) => fmt1(v) } } } }),
     });
@@ -1275,8 +1276,8 @@ export function createReport(DATA, hooks) {
   // Phase and clock tables: my Brilliant and Great moves per 1,000 of my moves in that group.
   function bestGroupTable(firstHeader, rows, nameOf, ready) {
     const headers = [
-      { text: firstHeader }, { text: "Your moves", num: true }, { text: "Brilliant", num: true }, { text: "Per 1,000 moves", num: true },
-      { text: "Great", num: true }, { text: "Per 1,000 moves", num: true },
+      { text: firstHeader }, { text: T("Your moves"), num: true }, { text: T("Brilliant"), num: true }, { text: T("Per 1,000 moves"), num: true },
+      { text: T("Great"), num: true }, { text: T("Per 1,000 moves"), num: true },
     ];
     return table(headers, rows.map((r) => {
       const small = r.moves_great < SMALL_MOVES ? "small" : null;
@@ -1290,36 +1291,36 @@ export function createReport(DATA, hooks) {
     const s = DATA.settings.best;
     const [lo, hi] = s.great_win_chance;
     const counter = s.brilliant_counter_captures !== false;  // older reports don't have this setting: it was on
-    const pawns = (k) => (k === 1 ? "a pawn" : `${k} pawns`);
+    const pawns = (k) => (k === 1 ? T("a pawn") : T(`{0} pawns`, [k]));
     const captureMin = s.brilliant_min_sac_capture ?? s.brilliant_min_sac;
     return [
-      "Brilliant: a sacrifice that works. It is Stockfish's top move" +
-        (s.brilliant_max_loss > 0 ? `, or costs at most ${s.brilliant_max_loss} points of winning chances. ` : ". ") +
-        "Right after it, your opponent can take one of your knights, bishops, rooks or queens and come out ahead in " +
-        `material: at least ${pawns(captureMin)} for a capture (like Nxf7 Kxf7), at least ${pawns(s.brilliant_min_sac)} for ` +
-        "a quiet move, " +
-        (counter ? "counting everything that follows: your captures anywhere in reply, theirs back, and so on" : "after the trades on that square") +
-        " (whatever your move captured itself counts for you)." +
-        (s.brilliant_king_moves === false ? " King moves never count: they are usually escapes that leave something behind." : "") +
-        ` You are still fine afterwards (winning chances ${s.brilliant_min_win_after}% or more). When you were already far ` +
-        `ahead (above ${s.brilliant_max_win_before}%), only Stockfish's top move counts, and only if its next best move would ` +
-        `have left you at ${s.brilliant_far_next_best ?? s.brilliant_max_win_before}% or less: the sacrifice was clearly the most ` +
-        "crushing move. It must be a choice: when every legal move loses as much material (a fork, a trapped piece, a pawn " +
-        "about to promote), or Stockfish's best other move gets mated, the sacrifice was forced and doesn't count. " +
-        "These thresholds were picked by comparing with chess.com's own list of your Brilliant moves.",
-      `Great: the only good move. You played the engine's best move, and the second-best move would have cost at least ` +
-        `${s.great_min_gap} points of winning chances (so every other move was a blunder). The game wasn't decided (winning ` +
-        `chances ${lo}–${hi}% before the move), or the move completed a turnaround: from losing (${signedPawns(s.great_losing_cp)} ` +
-        `pawns or worse) before your opponent's last move to about equal or better (${signedPawns(-s.great_equal_cp)} or better) after ` +
-        `yours, or from about equal (within ±${s.great_equal_cp / 100}) to winning (${signedPawns(s.great_winning_cp)} or better). ` +
-        "Taking back on the square your opponent just captured on, forced moves (only one legal move) and checkmates never count. " +
+      T("Brilliant: a sacrifice that works. It is Stockfish's top move") +
+        (s.brilliant_max_loss > 0 ? T(`, or costs at most {0} points of winning chances. `, [s.brilliant_max_loss]) : ". ") +
+        T("Right after it, your opponent can take one of your knights, bishops, rooks or queens and come out ahead in ") +
+        T(`material: at least {0} for a capture (like Nxf7 Kxf7), at least {1} for `, [pawns(captureMin), pawns(s.brilliant_min_sac)]) +
+        T("a quiet move, ") +
+        (counter ? T("counting everything that follows: your captures anywhere in reply, theirs back, and so on") : T("after the trades on that square")) +
+        T(" (whatever your move captured itself counts for you).") +
+        (s.brilliant_king_moves === false ? T(" King moves never count: they are usually escapes that leave something behind.") : "") +
+        T(` You are still fine afterwards (winning chances {0}% or more). When you were already far `, [s.brilliant_min_win_after]) +
+        T(`ahead (above {0}%), only Stockfish's top move counts, and only if its next best move would `, [s.brilliant_max_win_before]) +
+        T(`have left you at {0}% or less: the sacrifice was clearly the most `, [s.brilliant_far_next_best ?? s.brilliant_max_win_before]) +
+        T("crushing move. It must be a choice: when every legal move loses as much material (a fork, a trapped piece, a pawn ") +
+        T("about to promote), or Stockfish's best other move gets mated, the sacrifice was forced and doesn't count. ") +
+        T("These thresholds were picked by comparing with chess.com's own list of your Brilliant moves."),
+      T(`Great: the only good move. You played the engine's best move, and the second-best move would have cost at least `) +
+        T(`{0} points of winning chances (so every other move was a blunder). The game wasn't decided (winning `, [s.great_min_gap]) +
+        T(`chances {0}–{1}% before the move), or the move completed a turnaround: from losing ({2} `, [lo, hi, signedPawns(s.great_losing_cp)]) +
+        T(`pawns or worse) before your opponent's last move to about equal or better ({0} or better) after `, [signedPawns(-s.great_equal_cp)]) +
+        T(`yours, or from about equal (within ±{0}) to winning ({1} or better). `, [s.great_equal_cp / 100, signedPawns(s.great_winning_cp)]) +
+        T("Taking back on the square your opponent just captured on, forced moves (only one legal move) and checkmates never count. ") +
         (s.great_include_obvious
-          ? "Obvious only-moves (taking material your opponent left hanging, saving an attacked piece) do count, but they rank last in the highlights."
-          : "Obvious only-moves (taking material your opponent left hanging, saving an attacked piece) are left out."),
-      `Missed brilliant: the best move was a sacrifice like that, and you played a move that cost at least ${s.missed_min_loss} ` +
-        "points of winning chances instead.",
-      "Your opponents' moves are judged by exactly the same rules. chess.com keeps its own rules secret, so its Game Review " +
-        "won't always agree. Every threshold can be changed in chess_coach/config.py.",
+          ? T("Obvious only-moves (taking material your opponent left hanging, saving an attacked piece) do count, but they rank last in the highlights.")
+          : T("Obvious only-moves (taking material your opponent left hanging, saving an attacked piece) are left out.")),
+      T(`Missed brilliant: the best move was a sacrifice like that, and you played a move that cost at least {0} `, [s.missed_min_loss]) +
+        T("points of winning chances instead."),
+      T("Your opponents' moves are judged by exactly the same rules. chess.com keeps its own rules secret, so its Game Review ") +
+        T("won't always agree. Every threshold can be changed in chess_coach/config.py."),
     ];
   }
 
@@ -1374,7 +1375,7 @@ export function createReport(DATA, hooks) {
   function boardSvg(card, arrows, marks = null) {
     const flip = card.color === "black";  // seen from the side of the player who moved
     const svg = svgEl("svg", { viewBox: `0 0 ${8 * SQ} ${8 * SQ}`, class: "board", role: "img",
-      "aria-label": `Board before ${card.move}, from ${card.color === "white" ? "White" : "Black"}'s side` });
+      "aria-label": T(`Board before {0}, from {1}'s side`, [card.move, card.color === "white" ? T("White") : T("Black")]) });
     for (let rank = 0; rank < 8; rank++) {
       for (let file = 0; file < 8; file++) {
         const [x, y] = squareXY(String.fromCharCode(97 + file) + (rank + 1), flip);
@@ -1441,40 +1442,40 @@ export function createReport(DATA, hooks) {
     body.append(title);
     for (const text of cardLines(c)) body.append(el("div", "line", text));
     const rating = c.opp_rating ? ` (${n(c.opp_rating)})` : "";
-    body.append(el("div", "meta", `${cap(c.time_class)} · ${fmtDate(c.date)} · vs ${c.opponent}${rating} · ${RESULT_TEXT[c.result] || c.result}`));
+    body.append(el("div", "meta", `${cap(c.time_class)} · ${fmtDate(c.date)} · ${T("vs {0}", [c.opponent])}${rating} · ${RESULT_TEXT[c.result] || c.result}`));
     const linkLine = el("div");
-    const link = el("a", null, "Open the game on chess.com ↗");
+    const link = el("a", null, T("Open the game on chess.com ↗"));
     link.href = c.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    linkLine.append(link, el("span", "small", ` · move ${c.move_number}`));
+    linkLine.append(link, el("span", "small", T(` · move {0}`, [c.move_number])));
     body.append(linkLine);
     card.append(body);
     return card;
   }
 
   function cardLines(c) {
-    const evals = `Eval for you: ${fmtEval(c.eval_before)} → ${fmtEval(c.eval_after)}`;
-    const counterLine = "A counterattack: if your opponent takes, you win material back elsewhere";
+    const evals = T(`Eval for you: {0} → {1}`, [fmtEval(c.eval_before), fmtEval(c.eval_after)]);
+    const counterLine = T("A counterattack: if your opponent takes, you win material back elsewhere");
     if (c.kind === "brilliant") {
-      const lines = [`Sacrifices a ${c.piece}: gives up ${pawnsWorth(c.sac_value)} of material`];
+      const lines = [T(`Sacrifices a {0}: gives up {1} of material`, [T(c.piece), pawnsWorth(c.sac_value)])];
       if (c.motif === "counter") lines.push(counterLine);
       // Made when you were already far ahead: it counts because it was needed to stay there.
-      if (c.alt_san) lines.push(`Needed to stay this far ahead: the next best move, ${c.alt_san}, only kept ${fmtEval(c.alt_eval)}`);
+      if (c.alt_san) lines.push(T(`Needed to stay this far ahead: the next best move, {0}, only kept {1}`, [c.alt_san, fmtEval(c.alt_eval)]));
       lines.push(evals);
       return lines;
     }
     if (c.kind === "missed") {
-      const lines = [`The sacrifice gives up a ${c.piece} (${pawnsWorth(c.sac_value)}) and keeps ${fmtEval(c.eval_before)}`];
+      const lines = [T(`The sacrifice gives up a {0} ({1}) and keeps {2}`, [T(c.piece), pawnsWorth(c.sac_value), fmtEval(c.eval_before)])];
       if (c.motif === "counter") lines.push(counterLine);
-      lines.push(`You played ${c.alt_san} instead: ${fmtEval(c.eval_after)}`);
+      lines.push(T(`You played {0} instead: {1}`, [c.alt_san, fmtEval(c.eval_after)]));
       return lines;
     }
-    const moved = PIECE_WORDS[(pieceAt(c.board, c.uci.slice(0, 2)) || "").toLowerCase()] || "piece";
-    const what = c.motif === "takes" ? "Took the material your opponent left"
-      : c.motif === "saves" ? `Saved your attacked ${moved}` : "The only good move";
-    const lines = [`${what}. Next best: ${c.alt_san} (${fmtEval(c.alt_eval)}), ${Math.round(c.gap)} points of winning chances worse`];
-    if (c.turnaround && c.prev_eval != null) lines.push(`Before your opponent's last move you stood at ${fmtEval(c.prev_eval)}`);
+    const moved = PIECE_WORDS[(pieceAt(c.board, c.uci.slice(0, 2)) || "").toLowerCase()] || T("piece");
+    const what = c.motif === "takes" ? T("Took the material your opponent left")
+      : c.motif === "saves" ? T(`Saved your attacked {0}`, [moved]) : T("The only good move");
+    const lines = [T(`{0}. Next best: {1} ({2}), {3} points of winning chances worse`, [what, c.alt_san, fmtEval(c.alt_eval), Math.round(c.gap)])];
+    if (c.turnaround && c.prev_eval != null) lines.push(T(`Before your opponent's last move you stood at {0}`, [fmtEval(c.prev_eval)]));
     lines.push(evals);
     return lines;
   }
@@ -1486,92 +1487,91 @@ export function createReport(DATA, hooks) {
   function renderReel(S) {
     const B = S.best;
     $("#reel-sub").textContent =
-      "Your most impressive moves. Each board shows the position before the move, from your side; the arrow is the move you played.";
+      T("Your most impressive moves. Each board shows the position before the move, from your side; the arrow is the move you played.");
     if (!engineGate("#reel-body", B)) return;
     installPieces();
-    fillReel("#reel-brilliant", B.highlights.brilliant, "No Brilliant moves here yet.");
+    fillReel("#reel-brilliant", B.highlights.brilliant, T("No Brilliant moves here yet."));
     fillReel("#reel-great", B.highlights.great, B.games_great
-      ? "No Great moves here yet." : "Great moves need analyze.bat: Stockfish checks the second-best move first.");
+      ? T("No Great moves here yet.") : T("Great moves need the next update: Stockfish checks the second-best move first."));
     $("#reel-note").textContent =
-      "Brilliant moves are ranked with real sacrifices first (counterattacks after them), then by how much material they gave up. " +
-      "Great moves are ranked by how much worse the next best move was; moves in games that were already decided count half, " +
-      "and obvious only-moves (taking free material, saving an attacked piece) come last. The move number is the one on chess.com.";
+      T("Brilliant moves are ranked with real sacrifices first (counterattacks after them), then by how much material they gave up. ") +
+      T("Great moves are ranked by how much worse the next best move was; moves in games that were already decided count half, and obvious only-moves (taking free material, saving an attacked piece) come last. The move number is the one on chess.com.");
   }
 
   function renderMissed(S) {
     const B = S.best;
     $("#missed-sub").textContent =
-      `Positions where the best move was a sound sacrifice, and you played a move that cost at least ${DATA.settings.best.missed_min_loss} ` +
-      "points of winning chances instead. On each board the solid arrow is the sacrifice and the dashed red arrow is the move you played.";
+      T(`Positions where the best move was a sound sacrifice, and you played a move that cost at least {0} `, [DATA.settings.best.missed_min_loss]) +
+      T("points of winning chances instead. On each board the solid arrow is the sacrifice and the dashed red arrow is the move you played.");
     if (!engineGate("#missed-body", B)) return;
     installPieces();
     const sum = { ...B.summary, games: B.games, games_great: B.games_great };
     const ready = greatReady(sum);
     $("#missed-kpis").replaceChildren(
-      kpi("Missed brilliants", ready ? fmt1(rate100(sum, "missed", "me")) : "–",
-        ready ? `per 100 games · opponents ${fmt1(rate100(sum, "missed", "opp"))}` : greatPending(B)),
-      kpi("In total", n(sum.me.missed), `in ${n(B.games_great)} checked games · Brilliants you did play: ${n(sum.me.brilliant)}`),
+      kpi(T("Missed brilliants"), ready ? fmt1(rate100(sum, "missed", "me")) : "–",
+        ready ? T(`per 100 games · opponents {0}`, [fmt1(rate100(sum, "missed", "opp"))]) : greatPending(B)),
+      kpi(T("In total"), n(sum.me.missed), T(`in {0} checked games · Brilliants you did play: {1}`, [n(B.games_great), n(sum.me.brilliant)])),
     );
-    fillReel("#reel-missed", B.highlights.missed, "No missed brilliants here.");
+    fillReel("#reel-missed", B.highlights.missed, T("No missed brilliants here."));
   }
 
   // ---------------------------------------------------------------- mistake types (Phase 6)
   // What each blunder of yours in an open position allowed or missed, read by motifs.py from Stockfish's line around it.
   // Two views: blunders made with at least TIME_TROUBLE_SECONDS on the clock (the patterns to train; your top motif is
   // counted there), and all of them. The numbers match the facts the coach may quote (facts.motifs).
-  const MOTIF_LABELS = Object.assign({ sacrifice: "A sacrifice" }, DATA.motif_labels || {});
+  const MOTIF_LABELS = Object.assign({ sacrifice: T("A sacrifice") }, DATA.motif_labels || {});
   const MOTIF_COLORS = ["--win", "--tc-blitz", "--great", "--tc-rapid"];
   let motifView = "time";
 
   function renderMotifs(S) {
     const M = S.motifs, tt = PROG.time_trouble_seconds;
-    $("#motifs-sub").textContent = "What each of your blunders in an open position allowed or missed, read from " +
-      `Stockfish's best line around it. A blunder made with less than ${tt} seconds on your clock is a clock problem ` +
-      "more than a pattern you can't see: switch between the two views below.";
+    $("#motifs-sub").textContent = T("What each of your blunders in an open position allowed or missed, read from ") +
+      T(`Stockfish's best line around it. A blunder made with less than {0} seconds on your clock is a clock problem `, [tt]) +
+      T("more than a pattern you can't see: switch between the two views below.");
     const body = $("#motifs-body"), hint = body.previousElementSibling;
     body.hidden = !M;
     hint.hidden = Boolean(M);
     if (!M) {
-      hint.textContent = "No mistake types here yet: analyze.bat reads them from Stockfish's lines around your blunders " +
-        "(about 20 minutes the first time, then a minute a week).";
+      hint.textContent = T("No mistake types here yet: the update reads them from Stockfish's lines around your blunders ") +
+        T("(about 20 minutes the first time, then a minute a week).");
       return;
     }
     installPieces();
     const views = $("#motifs-view");
-    views.replaceChildren(...[["time", `Made with ${tt}+ s on the clock`], ["all", "All open blunders"]].map(([id, text]) => {
+    views.replaceChildren(...[["time", T(`Made with {0}+ s on the clock`, [tt])], ["all", T("All open blunders")]].map(([id, text]) => {
       const button = pzButton(text, null, () => { motifView = id; renderMotifs(S); });
       button.setAttribute("aria-pressed", String(motifView === id));
       return button;
     }));
     const V = M.views[motifView], R = V.recent, top = DATA.top_motif;
-    // A window's numbers show once 95% of its blunders have their type (motifs.ready): before the first analyze.bat
+    // A window's numbers show once 95% of its blunders have their type (motifs.ready): before the first update
     // has gone through all of them, the older weeks only have some.
     const ready = (W) => W.expected > 0 && W.blunders >= 0.95 * W.expected;
     const share = (W, m) => (ready(W) && W.blunders ? (W.types[m] || 0) / W.blunders : null);
     const rate = (W, m) => (ready(W) ? per100(W.types[m] || 0, W.open_moves) : null);
     const allRecent = M.views.all.recent, timeRecent = M.views.time.recent;
-    const topKpi = kpi("Your top motif", top ? MOTIF_LABELS[top] : "–", top
-      ? `all games, last ${PROG.compare_weeks} weeks, blunders made with time · here ${fmt1(rate(timeRecent, top))} per 100 open moves`
-      : "No pattern yet");
+    const topKpi = kpi(T("Your top motif"), top ? MOTIF_LABELS[top] : "–", top
+      ? T(`all games, last {0} weeks, blunders made with time · here {1} per 100 open moves`, [PROG.compare_weeks, fmt1(rate(timeRecent, top))])
+      : T("No pattern yet"));
     topKpi.querySelector(".value").classList.add("text");
     $("#motifs-kpis").replaceChildren(
       topKpi,
-      kpi(`Blunders, last ${PROG.compare_weeks} weeks`, n(R.blunders), `in ${n(R.open_moves)} open moves`),
-      kpi("Made in time trouble", allRecent.blunders ? pct((allRecent.blunders - timeRecent.blunders) / allRecent.blunders) : "–",
-        `of your open blunders, last ${PROG.compare_weeks} weeks (under ${tt} s)`),
+      kpi(T(`Blunders, last {0} weeks`, [PROG.compare_weeks]), n(R.blunders), T(`in {0} open moves`, [n(R.open_moves)])),
+      kpi(T("Made in time trouble"), allRecent.blunders ? pct((allRecent.blunders - timeRecent.blunders) / allRecent.blunders) : "–",
+        T(`of your open blunders, last {0} weeks (under {1} s)`, [PROG.compare_weeks, tt])),
     );
     const order = Object.keys(V.all.types).sort((a, b) => (V.all.types[b] - V.all.types[a]) || a.localeCompare(b));
-    const headers = [{ text: "Mistake type" },
-      { text: `Last ${PROG.compare_weeks} weeks`, num: true }, { text: "/100 open moves", num: true },
-      { text: `The ${PROG.compare_weeks} before`, num: true }, { text: "/100 open moves", num: true },
-      { text: "All games", num: true }, { text: "/100 open moves", num: true }];
+    const headers = [{ text: T("Mistake type") },
+      { text: T(`Last {0} weeks`, [PROG.compare_weeks]), num: true }, { text: T("/100 open moves"), num: true },
+      { text: T(`The {0} before`, [PROG.compare_weeks]), num: true }, { text: T("/100 open moves"), num: true },
+      { text: T("All games"), num: true }, { text: T("/100 open moves"), num: true }];
     $("#motifs-table").replaceChildren(table(headers, order.map((m) => {
       const cell = (W, f) => ({ text: f(W, m) == null ? "–" : (f === share ? pct(f(W, m)) : fmt1(f(W, m))),
         cls: W.blunders < SMALL ? "small" : null });
-      return [{ text: MOTIF_LABELS[m] + (m === top && motifView === "time" ? "  ← your top motif" : "") },
+      return [{ text: MOTIF_LABELS[m] + (m === top && motifView === "time" ? T("  ← your top motif") : "") },
         cell(V.recent, share), cell(V.recent, rate), cell(V.previous, share), cell(V.previous, rate),
         cell(V.all, share), cell(V.all, rate)];
-    }).concat([[{ text: "All open blunders" }, ...[V.recent, V.previous, V.all].flatMap((W) => ready(W)
+    }).concat([[{ text: T("All open blunders") }, ...[V.recent, V.previous, V.all].flatMap((W) => ready(W)
       ? [n(W.blunders), fmt1(per100(W.blunders, W.open_moves))]
       : [{ text: `${n(W.blunders)} of ${n(W.expected)}`, cls: "small" }, "–"])]])));
 
@@ -1581,9 +1581,9 @@ export function createReport(DATA, hooks) {
     const lines = shown.map((m, i) => ({ key: m, label: MOTIF_LABELS[m], color: cssVar(MOTIF_COLORS[i]) }));
     $("#motifs-legend").replaceChildren(legend(lines.map((l) => [l.color, l.label]), "line"));
     if (months.length < 2) {
-      $("#motifs-chart").replaceChildren(el("p", "empty", "Not enough months with enough open moves to chart yet."));
+      $("#motifs-chart").replaceChildren(el("p", "empty", T("Not enough months with enough open moves to chart yet.")));
     } else {
-      makeChart("#motifs-chart", "Your most common mistake types per 100 open moves, month by month.", {
+      makeChart("#motifs-chart", T("Your most common mistake types per 100 open moves, month by month."), {
         type: "line",
         data: {
           labels: months.map((row) => fmtMonth(row.month)),
@@ -1597,39 +1597,36 @@ export function createReport(DATA, hooks) {
           title: fmtMonth(months[i].month),
           rows: lines.map((l) => ({ color: l.color, value: fmt1(per100(months[i].types[l.key] || 0, months[i].open_moves)),
             label: l.label.toLowerCase() })),
-          note: `${n(months[i].open_moves)} open moves`,
+          note: T(`{0} open moves`, [n(months[i].open_moves)]),
         })), { scales: { y: { min: 0 } } }),
         plugins: [crosshairPlugin],
       });
     }
     const cards = (M.examples || []).map(motifCard);
-    $("#motifs-examples").replaceChildren(...(cards.length ? cards : [el("p", "empty", "No examples here yet.")]));
-    const pending = ready(V.all) ? "" : `Still working out the types: ${n(V.all.blunders)} of your ${n(V.all.expected)} ` +
-      "open blunders so far, newest first (analyze.bat continues where it stopped); a dash means not enough of that " +
-      "window is done yet. ";
-    $("#motifs-note").textContent = pending + `Open moves: your moves made while your winning chances were between ` +
-      `${DATA.settings.open_win_chance[0]}% and ${DATA.settings.open_win_chance[1]}%, the same as everywhere in this tab. ` +
-      "Lighter numbers rest on fewer than " + SMALL + " blunders. Examples: your newest blunder of each common type " +
-      `made with ${tt}+ seconds; the dashed red arrow is your move, the blue one Stockfish's answer (or, for a missed ` +
-      "chance, Stockfish's move instead of yours).";
+    $("#motifs-examples").replaceChildren(...(cards.length ? cards : [el("p", "empty", T("No examples here yet."))]));
+    const pending = ready(V.all) ? "" : T(`Still working out the types: {0} of your {1} open blunders so far, newest first (the next update continues where it stopped); a dash means not enough of that window is done yet. `, [n(V.all.blunders), n(V.all.expected)]);
+    $("#motifs-note").textContent = pending +
+      T(`Open moves: your moves made while your winning chances were between {0}% and {1}%, the same as everywhere in this tab. `, [DATA.settings.open_win_chance[0], DATA.settings.open_win_chance[1]]) +
+      T(`Lighter numbers rest on fewer than {0} blunders. `, [SMALL]) +
+      T(`Examples: your newest blunder of each common type made with {0}+ seconds; the dashed red arrow is your move, the blue one Stockfish's answer (or, for a missed chance, Stockfish's move instead of yours).`, [tt]);
     $("#motifs-defs").replaceChildren(...[
-      "Each blunder is read twice: Stockfish's best line after your move (what it allowed your opponent) and your " +
-        "best line before it (what you missed). A pattern only counts when its line wins material (or mates).",
-      "Left a piece (or a pawn) hanging: your opponent's first move takes it, and the trades on that square leave you down.",
-      "Fork: one piece attacks two targets at once (the king, or pieces worth more than it, or undefended ones), and one falls.",
-      "Pin: a bishop, rook or queen attacks a piece that can't move away because the king (or something worth more) is behind it.",
-      "Skewer: the same line attack the other way round: the piece in front is worth more, it moves, and the one behind falls.",
-      "Discovered attack: a move uncovers another piece's attack (or check), and the double threat wins material.",
-      "Trapped piece: an attacked piece has nowhere safe to go. Back-rank mate: mate on the last rank, the king boxed in by its own pawns.",
-      "Another tactic: the line wins material in another way. No clear tactic: nothing tactical in the line (a positional " +
-        "or endgame mistake, a slow plan).",
-      "The main type is picked in this order: a mate, a piece or pawn left hanging, a tactic you allowed, a free capture " +
-        "you missed, a tactic you missed.",
+      T("Each blunder is read twice: Stockfish's best line after your move (what it allowed your opponent) and your ") +
+        T("best line before it (what you missed). A pattern only counts when its line wins material (or mates)."),
+      T("Left a piece (or a pawn) hanging: your opponent's first move takes it, and the trades on that square leave you down."),
+      T("Fork: one piece attacks two targets at once (the king, or pieces worth more than it, or undefended ones), and one falls."),
+      T("Pin: a bishop, rook or queen attacks a piece that can't move away because the king (or something worth more) is behind it."),
+      T("Skewer: the same line attack the other way round: the piece in front is worth more, it moves, and the one behind falls."),
+      T("Discovered attack: a move uncovers another piece's attack (or check), and the double threat wins material."),
+      T("Trapped piece: an attacked piece has nowhere safe to go. Back-rank mate: mate on the last rank, the king boxed in by its own pawns."),
+      T("Another tactic: the line wins material in another way. No clear tactic: nothing tactical in the line (a positional ") +
+        T("or endgame mistake, a slow plan)."),
+      T("The main type is picked in this order: a mate, a piece or pawn left hanging, a tactic you allowed, a free capture ") +
+        T("you missed, a tactic you missed."),
     ].map((t) => el("li", null, t)));
   }
 
   function fmtMonth(ym) {
-    return new Date(ym + "-01T00:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+    return new Date(ym + "-01T00:00:00Z").toLocaleDateString(LOCALE, { month: "short", year: "numeric", timeZone: "UTC" });
   }
 
   function motifCard(ex) {
@@ -1645,12 +1642,12 @@ export function createReport(DATA, hooks) {
     tag.append(dot, document.createTextNode(MOTIF_LABELS[ex.motif] || ex.motif));
     title.append(tag, el("span", "move", ex.move));
     body.append(title);
-    if (missed && ex.best_san) body.append(el("div", "line", `Stockfish's move instead: ${ex.best_san}`));
-    if (!missed && ex.reply_san) body.append(el("div", "line", `Stockfish's answer: ${ex.reply_san}`));
-    if (ex.clock != null) body.append(el("div", "line", `Your clock: ${fmt1(ex.clock)} s`));
-    body.append(el("div", "meta", `${cap(ex.time_class)} · ${fmtDate(ex.date)} · vs ${ex.opponent}`));
+    if (missed && ex.best_san) body.append(el("div", "line", T(`Stockfish's move instead: {0}`, [ex.best_san])));
+    if (!missed && ex.reply_san) body.append(el("div", "line", T(`Stockfish's answer: {0}`, [ex.reply_san])));
+    if (ex.clock != null) body.append(el("div", "line", T(`Your clock: {0} s`, [fmt1(ex.clock)])));
+    body.append(el("div", "meta", `${cap(ex.time_class)} · ${fmtDate(ex.date)} · ${T("vs {0}", [ex.opponent])}`));
     const linkLine = el("div");
-    const link = el("a", null, "Open this move on chess.com ↗");
+    const link = el("a", null, T("Open this move on chess.com ↗"));
     link.href = ex.link;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -1670,7 +1667,7 @@ export function createReport(DATA, hooks) {
   // This week (Phase 6, step 4): the short update the local model writes once a week (weekly_note.py), from the weekly
   // table's last two rows. Its numbers are checked like the notes' (its chips show where they come from); its wording isn't.
   const WEEKLY = DATA.coach_weekly || null;
-  const WEEKLY_TAGS = { late_blunders: "Blunders", converted: "المواقف الكسبانة", abandoned: "الماتشات اللي سبتها",
+  const WEEKLY_TAGS = { late_blunders: T("Blunders"), converted: "المواقف الكسبانة", abandoned: "الماتشات اللي سبتها",
     accuracy: "الدقة", top_motif: "أكتر غلطة", rating: "الريتنج" };
   const PROG = DATA.settings.progress || { compare_weeks: 4, time_trouble_seconds: 10, winning_chance: 80, settle_games: 50, settle_days: 30 };
   const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
@@ -1679,16 +1676,16 @@ export function createReport(DATA, hooks) {
     return `${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]}` + (year ? ` ${d.getUTCFullYear()}` : "");
   };
   const arMonth = (ym) => `${AR_MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
-  const scopeName = (s) => (s === "all" ? "All games" : cap(s));
+  const scopeName = (s) => (s === "all" ? T("All games") : cap(s));
   const slugOf = (text) => text.toLowerCase().replace(/[^a-z0-9+]+/g, "-").replace(/^-+|-+$/g, "");  // like facts.slug
   const coachNotes = (s) => (COACH.notes && COACH.notes.scopes && COACH.notes.scopes[s]) || {};
   // The weekly progress numbers: [target key in the notes, value name in the facts, label (or a function of the scope's
   // progress numbers: the top-motif column names its motif)]
   const METRICS = [
-    ["late_blunders", "blunders /100 after the opening", "Blunders لكل 100 نقلة بعد الافتتاح"],
+    ["late_blunders", "blunders /100 after the opening", T("Blunders لكل 100 نقلة بعد الافتتاح")],
     ["converted", "winning positions won", "المواقف الكسبانة اللي كسبتها"],
     ["abandoned", "abandoned", "الماتشات اللي سبتها"],
-    ["accuracy", "accuracy", "Accuracy"],
+    ["accuracy", "accuracy", T("Accuracy")],
     ["top_motif", "top-motif blunders /100 open moves", (P) => `${MOTIF_LABELS[P.top_motif] || P.top_motif} لكل 100 نقلة`],
   ];  // (blunders under 10 s is only in the 4-weeks comparison: a bullet game has about 0.4 such moves, too few for a week)
   const TARGET_BETTER = { late_blunders: "lower", converted: "higher", abandoned: "lower", accuracy: "higher", top_motif: "lower" };
@@ -1706,9 +1703,9 @@ export function createReport(DATA, hooks) {
     ["opponents' rating", "متوسط ريتنج الخصوم"],
     ["rating change", "تغيير الريتنج"],
     ["rating at the end", "الريتنج في الآخر"],
-    ["accuracy", "Accuracy"],
-    ["blunders /100 after the opening", "Blunders لكل 100 نقلة بعد الافتتاح"],
-    ["blunders /100 under time trouble", `Blunders لكل 100 نقلة تحت ${PROG.time_trouble_seconds} ثواني`],
+    ["accuracy", T("Accuracy")],
+    ["blunders /100 after the opening", T("Blunders لكل 100 نقلة بعد الافتتاح")],
+    ["blunders /100 under time trouble", T(`Blunders لكل 100 نقلة تحت {0} ثواني`, [PROG.time_trouble_seconds])],
     ["games with a winning position", `ماتشات وصلت فيها لـ ${PROG.winning_chance}% فرصة فوز`],
     ["winning positions won", "منها كسبت"],
     ["abandoned", "الماتشات اللي سبتها"],
@@ -1718,9 +1715,9 @@ export function createReport(DATA, hooks) {
     ["time controls", "أنواع الماتشات"],
   ];
   const COACH_KINDS = {
-    blunder: ["Blunder", "var(--critical)"], mistake: ["Mistake", "var(--loss)"], inaccuracy: ["Inaccuracy", "var(--draw)"],
-    good: ["Good move", "var(--win)"], brilliant: ["Brilliant", "var(--brilliant)"], great: ["Great", "var(--great)"],
-    missed: ["Missed brilliant", "var(--brilliant)"], end: ["آخر الماتش", "var(--muted)"],
+    blunder: [T("Blunder"), "var(--critical)"], mistake: [T("Mistake"), "var(--loss)"], inaccuracy: [T("Inaccuracy"), "var(--draw)"],
+    good: [T("Good move"), "var(--win)"], brilliant: [T("Brilliant"), "var(--brilliant)"], great: [T("Great"), "var(--great)"],
+    missed: [T("Missed brilliant"), "var(--brilliant)"], end: ["آخر الماتش", "var(--muted)"],
   };
   const AR_PIECES = { queen: "الوزير", rook: "الطابية", bishop: "الفيل", knight: "الحصان", pawn: "العسكري", king: "الملك" };
   const AR_ENDS = {
@@ -1778,22 +1775,23 @@ export function createReport(DATA, hooks) {
       if (!f) continue;
       const chip = el("button", "chip");
       chip.type = "button";
-      chip.dir = "ltr";
+      const rtl = document.documentElement.dir === "rtl";
+      chip.dir = rtl ? "rtl" : "ltr";
       ((claim.quoted || {})[id] || []).forEach((name) => {  // the values this text quotes (a fact cited for context shows just its name)
         const then = f.then[name], now = f.now ? f.now[name] : undefined;
         chip.append(el("b", null, then == null ? "–" : then));
-        if (f.now && now !== then) chip.append(el("span", "now", ` → ${now == null ? "–" : now}`));
-        chip.append(document.createTextNode(` ${name} · `));
+        if (f.now && now !== then) chip.append(el("span", "now", `${rtl ? " ← " : " → "}${now == null ? "–" : now}`));
+        chip.append(document.createTextNode(` ${FT(name)} · `));
       });
       const other = f.scope !== scope && !f.label.includes(cap(f.scope)) ? ` · ${scopeName(f.scope)}` : "";
-      chip.append(document.createTextNode(f.label + other));
-      if (!f.now) chip.append(document.createTextNode(" (no longer in the report)"));
+      chip.append(document.createTextNode(FT(f.label) + other));
+      if (!f.now) chip.append(document.createTextNode(T(" (no longer in the report)")));
       hoverTip(chip, () => ({
-        title: `${f.group} · ${scopeName(f.scope)} · ${f.label}`,
+        title: `${FT(f.group)} · ${scopeName(f.scope)} · ${FT(f.label)}`,
         rows: Object.entries(f.now || f.then).slice(0, 10).map(([name, value]) => ({
-          value: f.now && f.then[name] !== undefined && f.then[name] !== value ? `${f.then[name]} → ${value}` : value, label: name,
+          value: f.now && f.then[name] !== undefined && f.then[name] !== value ? `${f.then[name]} → ${value}` : value, label: FT(name),
         })),
-        note: "Click to see it in the report.",
+        note: T("Click to see it in the report."),
       }));
       chip.addEventListener("click", () => goToFact(id));
       box.append(chip);
@@ -1857,7 +1855,7 @@ export function createReport(DATA, hooks) {
       : ex.kind === "missed" ? [[ex.uci, "played", true], [ex.best_uci, "brilliant", false]]
       : [[ex.uci, "played", true], ...(ex.best_uci && ex.best_uci !== ex.uci ? [[ex.best_uci, "best", false]] : [])];
     const card = el("article", "hl");
-    card.append(boardSvg({ board: ex.board, color: ex.my_color, move: ex.move || "the end of the game" }, arrows));
+    card.append(boardSvg({ board: ex.board, color: ex.my_color, move: ex.move || T("the end of the game") }, arrows));
     const body = el("div", "body");
     const title = el("div", "title");
     const [kindName, color] = COACH_KINDS[ex.kind] || [ex.kind, "var(--muted)"];
@@ -1879,8 +1877,8 @@ export function createReport(DATA, hooks) {
       line("وقتك بعد آخر نقلة ليك:", v["your clock at your last move"]);
     } else {
       const piece = AR_PIECES[ex.piece] || ex.piece;
-      if (ex.kind === "brilliant") line(`ضحيت ب${piece}، قيمته`, `${ex.sac_value} pawns`);
-      if (ex.kind === "missed") line(`كان ممكن تضحي ب${piece}، قيمته`, `${ex.sac_value} pawns`);
+      if (ex.kind === "brilliant") line(`ضحيت ب${piece}، قيمته`, T(`{0} pawns`, [ex.sac_value]));
+      if (ex.kind === "missed") line(`كان ممكن تضحي ب${piece}، قيمته`, T(`{0} pawns`, [ex.sac_value]));
       if (ex.kind === "missed") {
         line("التضحية كانت:", v["the sacrifice"]);
         line("انت لعبت:", v["you played"]);
@@ -1888,15 +1886,15 @@ export function createReport(DATA, hooks) {
       line("فرصتك:", v["winning chances"]);
       line("التقييم ليك:", v["eval for you"]);
       line("وقتك قبل النقلة:", v["clock before the move"]);
-      if (ex.kind === "great" && v["next best"]) line("أحسن نقلة بعدها:", `${v["next best"]} · −${Math.round(ex.gap)} points`);
+      if (ex.kind === "great" && v["next best"]) line("أحسن نقلة بعدها:", T(`{0} · −{1} points`, [v["next best"], Math.round(ex.gap)]));
       if (ex.kind === "brilliant") line("أحسن نقلة تانية:", v["next best"]);
-      line("Stockfish كان عايز:", v["Stockfish's move"]);
+      line(T("Stockfish كان عايز:"), v["Stockfish's move"]);
       line("أحسن رد للخصم:", v["their best reply"]);
     }
     const ending = (AR_ENDS[ex.result] || {})[ex.end_reason] || (ex.result === "draw" ? "تعادل" : ex.result);
     body.append(appendIsolated(el("div", "meta"), `${cap(ex.time_class)} ${ex.control} · ${v.date} · ضد ${v.opponent} · ${ending}`));
     const linkLine = el("div");
-    const link = el("a", null, ex.kind === "end" ? "افتح آخر الماتش على chess.com ↗" : "افتح النقلة على chess.com ↗");
+    const link = el("a", null, ex.kind === "end" ? T("افتح آخر الماتش على chess.com ↗") : T("افتح النقلة على chess.com ↗"));
     link.href = ex.link;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -1949,10 +1947,10 @@ export function createReport(DATA, hooks) {
   function storyTable(tcs) {
     const stories = DATA.ratings.story || {};
     const list = tcs.filter((tc) => stories[tc]);
-    if (!list.length) return el("p", "empty", "مفيش ماتشات rated هنا.");
+    if (!list.length) return el("p", "empty", T("مفيش ماتشات rated هنا."));
     const k = PROG.compare_weeks;
     const rows = [
-      ["الماتشات (rated)", (st) => st.shown["rated games"]],
+      [T("الماتشات (rated)"), (st) => st.shown["rated games"]],
       ["أول ريتنج", (st) => st.shown["first rating"]],
       ["أعلى ريتنج خالص", (st) => `${st.shown["highest ever"]} · الماتش رقم ${st.peak_game} · ${arDate(st.peak_date, true)}`],
       [`أعلى ريتنج بعد أول ${PROG.settle_games} ماتش و${PROG.settle_days} يوم`,
@@ -1974,7 +1972,7 @@ export function createReport(DATA, hooks) {
     const box = el("div");
     if (!st) return box;
     const t = table(
-      [{ text: "الشهر" }, { text: "الماتشات" }, { text: "متوسط الريتنج" }, { text: "أقل" }, { text: "أعلى" }, { text: "نسبة الفوز" }, { text: "Accuracy" }],
+      [{ text: "الشهر" }, { text: "الماتشات" }, { text: "متوسط الريتنج" }, { text: "أقل" }, { text: "أعلى" }, { text: "نسبة الفوز" }, { text: T("Accuracy") }],
       st.months.map((m) => [m.settling ? `${arMonth(m.month)} (لسه بيستقر)` : arMonth(m.month), iso(m.shown.games),
         iso(m.shown["median rating"]), iso(m.shown.lowest), iso(m.shown.highest), iso(m.shown["win %"]), iso(m.shown.accuracy)]),
     );
@@ -2007,7 +2005,7 @@ export function createReport(DATA, hooks) {
     const box = el("div");
     if (!P.controls.length) return box;
     const cols = [["games", "الماتشات"], ["win %", "نسبة الفوز"], ["score", "النقط"], ["expected score", "المتوقع"],
-      ["accuracy", "Accuracy"], ["blunders /100 after the opening", "Blunders/100 بعد الافتتاح"],
+      ["accuracy", T("Accuracy")], ["blunders /100 after the opening", T("Blunders/100 بعد الافتتاح")],
       ["winning positions won", "المواقف الكسبانة اللي كسبتها"], ["abandoned", "سبتها"], ["lost on time", "بالوقت"],
       ["rating change", "تغيير الريتنج"]];
     const t = table([{ text: "النوع" }, ...cols.map(([, label]) => ({ text: label }))],
@@ -2072,7 +2070,7 @@ export function createReport(DATA, hooks) {
     if (!P.top_motif) return scroller;
     const box = el("div");  // what the top-motif column counts
     box.append(scroller, appendIsolated(el("p", "sub"), `عمود "${MOTIF_LABELS[P.top_motif] || P.top_motif}": أكتر نوع غلطة ` +
-      `في أسابيع الجدول، نفس النوع في كل الصفوف. بيعد الـ blunders من النوع ده اللي لعبتها وعندك ${PROG.time_trouble_seconds} ` +
+      T(`في أسابيع الجدول، نفس النوع في كل الصفوف. بيعد الـ blunders من النوع ده اللي لعبتها وعندك {0} `, [PROG.time_trouble_seconds]) +
       `ثواني أو أكتر، لكل 100 نقلة مفتوحة بنفس الوقت. لو نزل يبقى تمرين البازلات شغال.`));
     return box;
   }
@@ -2105,19 +2103,9 @@ export function createReport(DATA, hooks) {
     const sub = $("#coach-sub");
     body.replaceChildren();
     sub.replaceChildren();
-    if (COACH.notes) {
-      appendIsolated(sub, `كتبها ${COACH.notes.by || "Claude"} يوم ${arDate(COACH.notes.written, true)}، من ${n(COACH.games_then)} ماتش. ` +
-        "كل رقم في الكلام موجود في الأرقام: الأرقام اللي تحت كل فقرة هي مصدره، ولو دوست على رقم هيوريك مكانه. " +
-        "الجداول بتتحدث مع كل تحديث (كل ليلة، أو لما تدوس Update now).");
-      const fresh = COACH.games_now - COACH.games_then;
-      if (fresh > 0) {
-        body.append(banner(`فيه ${n(fresh)} ماتش جديد من ساعة ما الملاحظات اتكتبت. الكلام زي ما هو، والأرقام اللي اتغيرت ظاهرة كده: ` +
-          "قبل → دلوقتي. عشان تحدّث الكلام: افتح Claude Code في فولدر المشروع وقوله \"اكتب ملاحظات المدرب من جديد\"."));
-      }
-    } else {
-      appendIsolated(sub, "الجداول دي بتتحدث مع كل تحديث. الكلام نفسه بيكتبه Claude في Claude Code من reports/coach_summary.md.");
-      body.append(banner("لسه مفيش ملاحظات مكتوبة. افتح Claude Code في فولدر المشروع وقوله \"اكتب ملاحظات المدرب\" " +
-        "(القواعد في chess_coach/coach_guide.md)."));
+    if (!COACH.notes) {
+      body.append(banner(T("لسه مفيش ملاحظات مكتوبة. افتح Claude Code في فولدر المشروع وقوله \"اكتب ملاحظات المدرب\" ") +
+        T("(القواعد في chess_coach/coach_guide.md).")));
     }
     if (COACH.problems && COACH.problems.length) {
       const box = banner("الملاحظات فيها أرقام أو مصادر مش موجودة في التقرير، فلسه متفحصتش. لازم تتصلح والتقرير يتبني تاني:", true);

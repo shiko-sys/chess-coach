@@ -4,8 +4,8 @@
 
 import { pieceUrl } from "./look.js";
 import { createReport, MARKUP } from "./report.js";
-import { el, helpButton } from "./dom.js";
-import { has, t } from "./i18n.js";
+import { el, helpButton, openingNode } from "./dom.js";
+import { english, factText, has, reportLocale, t, T } from "./i18n.js";
 
 let chartsReady = null;
 let made = null;
@@ -39,6 +39,10 @@ const HOME = {
 function hooks(ctx) {
   return {
     pieceUrl,
+    T,
+    factText,
+    opening: openingNode,
+    locale: reportLocale(),
     go(next) {
       if (next && next.scope) setScope(ctx, next.scope);
       if (ctx.redraw) ctx.redraw();
@@ -90,10 +94,26 @@ export async function showSections(box, ctx, keys, renders) {
   R.setScope(scope);
   box.className = "report";
   box.innerHTML = keys.map((key) => MARKUP[key]).join("");  // the frames: fixed markup, no data in it
+  translateStatic(box);
   const S = ctx.data.scopes[scope];
   for (const name of renders) R[name](S);
   R.fitTallLabels();
   addHelp(box);
+}
+
+// The frames' fixed words (titles, "Show as table", ...) in the app's language.
+function translateStatic(box) {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue.trim();
+    if (text && /[A-Za-z]{2,}/.test(text)) {
+      const key = text.replace(/\s+/g, " ");  // the markup wraps long lines: the key has single spaces
+      const translated = T(key);
+      if (translated !== key) node.nodeValue = node.nodeValue.replace(text, translated);
+    }
+  }
 }
 
 // The "?" next to every section title and every number card whose meaning has a text.
@@ -107,7 +127,7 @@ export function addHelp(box) {
     }
   }
   for (const label of box.querySelectorAll(".kpi .label")) {
-    const key = label.textContent.trim().toLowerCase();
+    const key = english(label.textContent.trim()).toLowerCase();  // the labels may be translated; the keys are English
     if (has("terms." + key) && !label.querySelector(".help")) {
       const [name, text] = t("terms." + key);
       label.append(" ", helpButton({ title: name, text }));

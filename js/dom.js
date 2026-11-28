@@ -1,7 +1,7 @@
 // Small helpers every screen uses: making elements, numbers and dates, Arabic text with Latin words inside,
 // and the "what does this mean?" buttons.
 
-import { t } from "./i18n.js";
+import { locale, openingAr, t } from "./i18n.js";
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -27,6 +27,13 @@ export function el(tag, attrs, ...children) {
   return node;
 }
 
+// An opening's name: in Arabic its family's Arabic name with the full English name small under it (trainer step 1).
+export function openingNode(name) {
+  const ar = openingAr(name);
+  if (!ar) return document.createTextNode(name || "–");
+  return el("span", "op-name", el("span", null, ar), el("small", { dir: "ltr" }, name));
+}
+
 export function svgEl(tag, attrs = {}) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -42,12 +49,12 @@ export const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 export function fmtDate(iso, options = { day: "numeric", month: "short", year: "numeric" }) {
   if (!iso) return "–";
   const d = iso.length <= 10 ? new Date(iso + "T00:00:00") : new Date(iso);
-  return d.toLocaleDateString("en-GB", options);
+  return d.toLocaleDateString(locale(), options);
 }
 
 export function fmtTime(iso) {
   const d = new Date(iso);
-  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 // "last night, 23:30", "yesterday, 18:02", "3 days ago": when something happened, in plain words.

@@ -9,6 +9,7 @@ export const PHONE = document.documentElement.dataset.mode === "phone";
 const TOKEN_KEY = "chess-coach-token";
 const LOOK_KEY = "chess-coach-look";
 const PUZZLES_KEY = "chess-coach-puzzles";
+const LANGUAGE_KEY = "chess-coach-language";
 let token = "";
 
 export function init() {
@@ -45,7 +46,9 @@ function phoneLook() {
 
 export async function state() {
   if (!PHONE) return get("/api/state");
-  return { phone: true, settings: { look: phoneLook(), language: "en", username: "" }, data: { ready: true }, update: {} };
+  let language = "en";
+  try { language = localStorage.getItem(LANGUAGE_KEY) || "en"; } catch (e) { /* fine */ }
+  return { phone: true, settings: { look: phoneLook(), language, username: "" }, data: { ready: true }, update: {} };
 }
 
 export async function data() {
@@ -58,6 +61,7 @@ export async function data() {
 export async function saveSettings(patch) {
   if (!PHONE) return post("/api/settings", patch);
   if (patch.look) localStorage.setItem(LOOK_KEY, JSON.stringify({ ...phoneLook(), ...patch.look }));
+  if (patch.language) localStorage.setItem(LANGUAGE_KEY, patch.language);
   return state();
 }
 
@@ -68,7 +72,13 @@ export async function puzzleState() {
 
 export async function savePuzzleState(value) {
   if (!PHONE) return post("/api/puzzles", value);
-  try { localStorage.setItem(PUZZLES_KEY, JSON.stringify(value)); } catch (e) { /* storage blocked: progress lasts until the page closes */ }
+  try {
+    if (value && value.v === 2 && !localStorage.getItem(PUZZLES_KEY + ".v1")) {  // the first save after the FSRS conversion
+      const old = JSON.parse(localStorage.getItem(PUZZLES_KEY) || "null");
+      if (old && old.v === 1) localStorage.setItem(PUZZLES_KEY + ".v1", JSON.stringify(old));  // kept as it was
+    }
+    localStorage.setItem(PUZZLES_KEY, JSON.stringify(value));
+  } catch (e) { /* storage blocked: progress lasts until the page closes */ }
   return { saved: true };
 }
 

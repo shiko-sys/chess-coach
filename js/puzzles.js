@@ -1,20 +1,80 @@
-// Puzzles from your own games: the same rules as the old report (puzzles.py picks and checks them; this file plays
-// them). Every day: the reviews that are due first, then new puzzles, half of them from your most common mistake,
-// mixed so the theme can't be guessed. A missed puzzle comes back after 1 day, then 3, then 7; solving it at the
-// one-week review means it's learned. Progress: the app's data folder (puzzle_progress.json), or the phone's storage.
+// Puzzles: from your own games (puzzles.py picks and checks them) and themed Lichess puzzles near your level
+// (lichess.py); this file plays them. Every day: the repeats that are due first, then new puzzles from your games (half
+// of them from your most common mistake, mixed so the theme can't be guessed), then Lichess puzzles near your puzzle
+// rating. When a puzzle comes back is decided by FSRS (ts-fsrs, lib/ts-fsrs.umd.js): from your answers it estimates
+// how fast you forget, and brings a puzzle back while you'd still solve it 9 times in 10. Lichess puzzles also move your
+// puzzle rating (Glicko-2, the system Lichess uses). Progress: the app's data folder (puzzle_progress.json), or the
+// phone's storage. The old progress (1/3/7-day repeats, version 1) is converted the first time and kept as it was.
 //
-// Puzzle ids "<game>:<ply>:<kind>" never change, so saved progress always finds its puzzle.
+// "Mistakes you haven't made yet" (trainer step 6, foresight_bot.bat) come after your own new puzzles: positions you
+// often reach where Gojo bot thinks you'd likely play a move Stockfish calls a mistake; every move there was checked.
+// Then your endgames (trainer step 10): positions of 5 pieces or fewer where your move changed the tablebase result;
+// the right answers are the moves that keep it.
+//
+// Puzzle ids "<game>:<ply>:<kind>", "lichess:<id>" and "foresight:<position>" never change, so saved progress always
+// finds its puzzle.
 
 import * as api from "./api.js";
 
-export const WAIT = [1, 3, 7];
+export const WAIT = [1, 3, 7];   // the old repeats (progress version 1): used to convert it
 const LOG_DAYS = 182;
+export const RETENTION = 0.9;    // a puzzle comes back while you'd still solve it 9 times in 10
+export const LEARNED_DAYS = 21;  // a puzzle you'd still remember after 3 weeks counts as learned
+const FAST_SECONDS = 10;         // a repeat solved this fast was easy
+export const START_RATING = { r: 1500, rd: 350, vol: 0.06, n: 0 };
 const two = (h) => String(h).padStart(2, "0");
+
+const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 export function day(offset = 0) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return dayOf(d);
+}
+
+// ---------------------------------------------------------------- FSRS cards (saved with their dates as text)
+const FSRS = globalThis.FSRS;
+let scheduler = null;
+function fsrs() {  // no fuzz and no same-day steps: both devices give the same answer the same day
+  scheduler = scheduler || FSRS.fsrs(FSRS.generatorParameters({ request_retention: RETENTION, enable_fuzz: false, enable_short_term: false }));
+  return scheduler;
+}
+const asCard = (c) => ({ ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined });
+const plainCard = (c) => JSON.parse(JSON.stringify(c));
+export const dueDay = (entry) => dayOf(new Date(entry.c.due));
+export const isLearned = (entry) => Boolean(entry && entry.c && entry.c.stability >= LEARNED_DAYS);
+// One review of a card on the same schedule (the play-out trainer's positions use it): right = "good", wrong = "again".
+export function reviewCard(card, right, now = new Date()) {
+  const grade = right ? FSRS.Rating.Good : FSRS.Rating.Again;
+  return plainCard(fsrs().next(card ? asCard(card) : FSRS.createEmptyCard(now), now, grade).card);
+}
+
+// ---------------------------------------------------------------- the puzzle rating: Glicko-2 (Glickman, 2012)
+// One Lichess puzzle = one game against a player of the puzzle's rating; score 1 = solved.
+export function glicko(player, opponent, score, tau = 0.5) {
+  const SCALE = 173.7178;
+  const mu = (player.r - 1500) / SCALE, phi = player.rd / SCALE, sigma = player.vol;
+  const muJ = (opponent.r - 1500) / SCALE, phiJ = opponent.rd / SCALE;
+  const g = 1 / Math.sqrt(1 + (3 * phiJ * phiJ) / (Math.PI * Math.PI));
+  const E = 1 / (1 + Math.exp(-g * (mu - muJ)));
+  const v = 1 / (g * g * E * (1 - E));
+  const delta = v * g * (score - E);
+  const a = Math.log(sigma * sigma);
+  const f = (x) => (Math.exp(x) * (delta * delta - phi * phi - v - Math.exp(x))) / (2 * (phi * phi + v + Math.exp(x)) ** 2) - (x - a) / (tau * tau);
+  let A = a, B;
+  if (delta * delta > phi * phi + v) B = Math.log(delta * delta - phi * phi - v);
+  else { let k = 1; while (f(a - k * tau) < 0) k += 1; B = a - k * tau; }
+  let fA = f(A), fB = f(B);
+  while (Math.abs(B - A) > 1e-6) {
+    const C = A + ((A - B) * fA) / (fB - fA), fC = f(C);
+    if (fC * fB <= 0) { A = B; fA = fB; } else fA /= 2;
+    B = C; fB = fC;
+  }
+  const sigmaNew = Math.exp(A / 2);
+  const phiStar = Math.sqrt(phi * phi + sigmaNew * sigmaNew);
+  const phiNew = 1 / Math.sqrt(1 / (phiStar * phiStar) + 1 / v);
+  const muNew = mu + phiNew * phiNew * g * (score - E);
+  return { r: 1500 + SCALE * muNew, rd: Math.max(40, Math.min(350, SCALE * phiNew)), vol: sigmaNew };
 }
 
 export function addDays(dayText, n) {
@@ -79,42 +139,115 @@ export function apply(pos, uci) {
 }
 
 // ---------------------------------------------------------------- the trainer: today's plan and the answers
+function emptyState() {
+  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, extra: 0, log: [], keep: {}, rating: null };
+}
+
+const isLichess = (id) => id.startsWith("lichess:");
+const isForesight = (id) => id.startsWith("foresight:");
+const isEndgame = (id) => id.endsWith(":endgame");
+
 export class Trainer {
   constructor(data) {
-    this.items = (data && data.puzzles && data.puzzles.items) || [];
-    this.set = Object.assign({ new_per_day: 10, margin: 5, days: 60, blunders: 150, keep_days: 183,
-      open_win_chance: [20, 80], top_motif: null, top_share: 0.5, max_moves: 3 }, (data && data.puzzles && data.puzzles.settings) || {});
-    this.state = { v: 1, p: {}, day: "", fresh: 0, freshTop: 0, extra: 0, log: [] };
+    const puzzles = (data && data.puzzles) || {};
+    this.own = puzzles.items || [];
+    this.foresight = puzzles.foresight || [];  // mistakes you haven't made yet (puzzles.foresight_items)
+    this.endgame = puzzles.endgame || [];  // my endgames, judged by the tablebase (endgames.page_item)
+    this.pool = puzzles.lichess || [];  // today's Lichess set (lichess.page_pool)
+    this.set = Object.assign({ new_per_day: 10, lichess_per_day: 5, lichess_window: 150, margin: 5, days: 60, blunders: 150,
+      keep_days: 183, open_win_chance: [20, 80], top_motif: null, top_share: 0.5, max_moves: 3, foresight_per_day: 3,
+      endgame_per_day: 2 },
+    puzzles.settings || {});
+    this.laptop = (data && data.puzzle_progress) || null;  // on the phone: the laptop's progress at its last publish
+    this.state = emptyState();
+    this.lichess = this.pool.slice();
+    this.items = [...this.own, ...this.foresight, ...this.endgame, ...this.lichess];
   }
 
   async load() {
     try {
       const saved = await api.puzzleState();
-      if (saved && saved.v === 1 && saved.p && typeof saved.p === "object") {
-        if (!Array.isArray(saved.log)) saved.log = [];
-        this.state = saved;
+      if (saved && saved.v === 2 && saved.p && typeof saved.p === "object") {
+        this.state = Object.assign(emptyState(), saved);
+      } else if (saved && saved.v === 1 && saved.p && typeof saved.p === "object") {
+        this.state = convert(saved);
+        this.save();  // the old progress stays as it was: puzzle_progress.v1.json, or the phone's ".v1" copy
       }
     } catch (e) { /* no progress yet */ }
+    this.mergeItems();
+    if (api.PHONE && this.laptop && this.laptop.v === 2) {  // what was answered on the laptop (trainer step 4)
+      const got = this.merge(this.laptop);
+      if (got.taken || got.added) this.save();
+    }
     return this;
   }
 
-  save() {
-    return api.savePuzzleState(this.state).catch(() => {});
+  // Another device's progress joins this one (trainer step 4): per puzzle the newest review wins, the logs of answers
+  // are joined, and the puzzle rating is recomputed from them, so both devices end the same.
+  merge(remote) {
+    const got = mergeProgress(this.state, remote);
+    this.state = got.state;
+    this.mergeItems();
+    this.recount();
+    return got;
+  }
+
+  // Today's counts of new puzzles, from the joined log (a puzzle started on the other device counts too).
+  recount() {
+    const today = day(), byId = new Map(this.items.map((p) => [p.id, p]));
+    const firsts = (this.state.log || []).filter((e) => e.d === today && e.f);
+    if (this.state.day !== today) Object.assign(this.state, { day: today, extra: 0 });
+    this.state.fresh = firsts.filter((e) => !isLichess(e.id) && !isForesight(e.id) && !isEndgame(e.id)).length;
+    this.state.freshLi = firsts.filter((e) => isLichess(e.id)).length;
+    this.state.freshFs = firsts.filter((e) => isForesight(e.id)).length;
+    this.state.freshEg = firsts.filter((e) => isEndgame(e.id)).length;
+    this.state.freshTop = this.set.top_motif ? firsts.filter((e) => (byId.get(e.id) || {}).motif === this.set.top_motif).length : 0;
+  }
+
+  // Your puzzles, then the Lichess ones: those you've tried are kept with your progress, so they can come back after
+  // the day's Lichess set has changed.
+  mergeItems() {
+    const ids = new Set([...this.own, ...this.foresight, ...this.endgame].map((p) => p.id));
+    this.lichess = [];
+    for (const p of [...Object.values(this.state.keep || {}), ...this.pool]) {
+      if (!ids.has(p.id)) { ids.add(p.id); this.lichess.push(p); }
+    }
+    this.items = [...this.own, ...this.foresight, ...this.endgame, ...this.lichess];
+  }
+
+  save() {  // one save at a time, in order: two quick answers can't arrive the wrong way round
+    this.saving = (this.saving || Promise.resolve()).then(() => api.savePuzzleState(this.state)).catch(() => {});
+    return this.saving;
   }
 
   st(p) {
     return this.state.p[p.id];
   }
 
-  // Today's plan: the reviews that are due (oldest first), then new puzzles (newest games first) up to the day's number.
+  rating() {
+    return this.state.rating || START_RATING;
+  }
+
+  // Today's plan: the repeats that are due (oldest first), then new puzzles from your games (newest games first) up to
+  // the day's number, then mistakes you haven't made yet (the most useful first), then Lichess puzzles near your puzzle
+  // rating.
   plan() {
     const today = day();
-    if (this.state.day !== today) Object.assign(this.state, { day: today, fresh: 0, freshTop: 0, extra: 0 });
-    const due = this.items.filter((p) => this.st(p) && typeof this.st(p).s === "number" && this.st(p).due <= today)
-      .sort((a, b) => this.st(a).due.localeCompare(this.st(b).due));
-    const unseen = this.items.filter((p) => !this.st(p));
-    const limit = this.set.new_per_day + (this.state.extra || 0);
-    return { due, unseen, fresh: this.fresh(unseen, limit, Math.max(0, limit - this.state.fresh), today) };
+    if (this.state.day !== today) Object.assign(this.state, { day: today, fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, extra: 0 });
+    const due = this.items.filter((p) => { const s = this.st(p); return s && s.c && dueDay(s) <= today; })
+      .sort((a, b) => new Date(this.st(a).c.due) - new Date(this.st(b).c.due));
+    const unseenOwn = this.own.filter((p) => !this.st(p)), unseenLi = this.lichess.filter((p) => !this.st(p));
+    const unseenFs = this.foresight.filter((p) => !this.st(p) && !p.old);
+    const unseenEg = this.endgame.filter((p) => !this.st(p));
+    const extra = this.state.extra || 0, limit = this.set.new_per_day + extra;
+    const liLimit = this.set.lichess_per_day + Math.round(extra / 2);
+    const fsLimit = this.set.foresight_per_day + Math.round(extra / 3);
+    const egLimit = this.set.endgame_per_day + Math.round(extra / 5);
+    const fresh = [...this.fresh(unseenOwn, limit, Math.max(0, limit - this.state.fresh), today),
+      ...unseenFs.slice(0, Math.max(0, fsLimit - (this.state.freshFs || 0))),
+      ...unseenEg.slice(0, Math.max(0, egLimit - (this.state.freshEg || 0))),
+      ...this.near(unseenLi, Math.max(0, liLimit - (this.state.freshLi || 0)))];
+    return { due, unseen: [...unseenOwn, ...unseenFs, ...unseenEg, ...unseenLi], fresh };
   }
 
   fresh(unseen, limit, left, today) {
@@ -128,6 +261,16 @@ export class Trainer {
     return [...pickTop, ...pickOther].sort((a, b) => hash(today + a.id) - hash(today + b.id));
   }
 
+  // Lichess puzzles within lichess_window of your puzzle rating, in the set's order (it mixes the themes of your
+  // mistakes), then the closest others.
+  near(list, n) {
+    if (!n) return [];
+    const r = this.rating().r, w = this.set.lichess_window;
+    const close = list.filter((p) => Math.abs(p.rating - r) <= w);
+    const rest = list.filter((p) => Math.abs(p.rating - r) > w).sort((a, b) => Math.abs(a.rating - r) - Math.abs(b.rating - r));
+    return [...close, ...rest].slice(0, n);
+  }
+
   next() {
     const plan = this.plan();
     return plan.due[0] || plan.fresh[0] || null;
@@ -138,26 +281,40 @@ export class Trainer {
     return (this.state.log || []).filter((e) => e.d === today).length;
   }
 
-  // Count an answer (right = every step right; uci null = "Show the answer"), move the puzzle along its repeats, save.
-  answer(p, right) {
+  // Count an answer (right = every step right; "Show the answer" counts as wrong), let FSRS set when the puzzle comes
+  // back, move the puzzle rating for a Lichess puzzle, save. Wrong = "again"; right = "good"; a repeat right in under
+  // FAST_SECONDS = "easy".
+  answer(p, right, seconds = null) {
     const before = this.st(p);
-    let after;
-    if (!before) {
-      after = right ? { s: "done" } : { s: 1, due: day(WAIT[0]) };
+    const now = new Date();
+    const R = FSRS.Rating;
+    const grade = !right ? R.Again : before && seconds != null && seconds < FAST_SECONDS ? R.Easy : R.Good;
+    const card = fsrs().next(before ? asCard(before.c) : FSRS.createEmptyCard(now), now, grade).card;
+    const after = { c: plainCard(card), first: before ? before.first : right ? 1 : 0, tries: ((before && before.tries) || 0) + 1 };
+    const lichess = p.kind === "lichess", foresight = p.kind === "foresight", endgame = p.kind === "endgame";
+    if (!before && lichess) this.state.freshLi = (this.state.freshLi || 0) + 1;
+    if (!before && foresight) this.state.freshFs = (this.state.freshFs || 0) + 1;
+    if (!before && endgame) this.state.freshEg = (this.state.freshEg || 0) + 1;
+    if (!before && !lichess && !foresight && !endgame) {
       this.state.fresh += 1;
       if (p.motif && p.motif === this.set.top_motif) this.state.freshTop = (this.state.freshTop || 0) + 1;
-    } else if (typeof before.s === "number") {
-      after = !right ? { s: 1, due: day(WAIT[0]) }
-        : before.s < WAIT.length ? { s: before.s + 1, due: day(WAIT[before.s]) } : { s: "learned" };
-    } else {
-      after = before;
     }
-    this.state.p[p.id] = { ...after, tries: ((before && before.tries) || 0) + 1 };
+    this.state.p[p.id] = after;
+    const entry = { t: now.getTime(), d: day(), id: p.id, r: right ? 1 : 0, f: before ? 0 : 1, g: grade };
+    let rating = null;
+    if (lichess) {
+      this.state.keep = this.state.keep || {};
+      this.state.keep[p.id] = p;
+      const old = this.rating();
+      this.state.rating = { ...glicko(old, { r: p.rating, rd: p.rd || 80 }, right ? 1 : 0), n: (old.n || 0) + 1 };
+      rating = { before: old, after: this.state.rating };
+      Object.assign(entry, { pr: p.rating, prd: p.rd || 80 });
+    }
     const oldest = day(-LOG_DAYS);
     this.state.log = (this.state.log || []).filter((e) => e.d >= oldest);
-    this.state.log.push({ d: day(), id: p.id, r: right ? 1 : 0, f: before ? 0 : 1 });
+    this.state.log.push(entry);
     this.save();
-    return { before, after };
+    return { before, after: { ...after, due: dueDay(after), learned: isLearned(after), fresh: !before }, rating };
   }
 
   moreToday() {
@@ -166,8 +323,104 @@ export class Trainer {
   }
 
   waiting() {
-    return this.items.map((p) => this.st(p)).filter((s) => s && typeof s.s === "number").map((s) => s.due).sort();
+    const today = day();
+    return this.items.map((p) => this.st(p)).filter((s) => s && s.c).map(dueDay).filter((d) => d > today).sort();
   }
+}
+
+// ---------------------------------------------------------------- sync between the laptop and the phone (step 4)
+const reviewed = (entry) => new Date((entry && entry.c && entry.c.last_review) || 0).getTime();
+const answerKey = (e) => `${e.id}|${e.t}`;
+
+// The puzzle rating from the log: every Lichess puzzle in the order it was answered.
+export function ratingFromLog(log) {
+  let rating = null;
+  for (const e of [...(log || [])].sort((a, b) => a.t - b.t)) {
+    if (!e.pr) continue;
+    const old = rating || START_RATING;
+    rating = { ...glicko(old, { r: e.pr, rd: e.prd || 80 }, e.r ? 1 : 0), n: (old.n || 0) + 1 };
+  }
+  return rating;
+}
+
+// `remote` joins `local`: per puzzle the card with the newest review wins, the answers of both logs are kept once, the
+// Lichess puzzles tried on either side are kept, and the rating is recomputed from the joined log.
+export function mergeProgress(local, remote) {
+  const state = Object.assign(emptyState(), local, { p: { ...local.p } });
+  let taken = 0;
+  for (const [id, theirs] of Object.entries((remote && remote.p) || {})) {
+    if (!theirs || !theirs.c) continue;
+    const mine = state.p[id];
+    if (!mine || !mine.c || reviewed(theirs) > reviewed(mine)) { state.p[id] = theirs; taken += 1; }
+  }
+  const known = new Set((local.log || []).map(answerKey));
+  const added = ((remote && remote.log) || []).filter((e) => !known.has(answerKey(e)));
+  state.log = [...(local.log || []), ...added].sort((a, b) => a.t - b.t);
+  state.keep = { ...((remote && remote.keep) || {}), ...(local.keep || {}) };
+  if (added.some((e) => e.pr)) state.rating = ratingFromLog(state.log);
+  return { state, taken, added: added.length };
+}
+
+// What the phone sends to the laptop: the puzzles it reviewed after the laptop's copy (the published progress), as
+// short arrays, and the answers in its log the laptop doesn't have. Lichess puzzles go as ids: the laptop has them all.
+const minutes = (d) => (d ? Math.round(new Date(d).getTime() / 60000) : 0);
+const four = (x) => Math.round((x || 0) * 10000) / 10000;
+
+export function syncPayload(state, laptop) {
+  const theirs = (laptop && laptop.p) || {};
+  const known = new Set(((laptop && laptop.log) || []).map(answerKey));
+  const p = [];
+  for (const [id, e] of Object.entries(state.p || {})) {
+    if (!e.c || (theirs[id] && reviewed(theirs[id]) >= reviewed(e))) continue;
+    const c = e.c;
+    p.push([id, minutes(c.due), four(c.stability), four(c.difficulty), c.elapsed_days || 0, c.scheduled_days || 0,
+      c.learning_steps || 0, c.reps || 0, c.lapses || 0, c.state || 0, minutes(c.last_review), e.first || 0, e.tries || 1]);
+  }
+  const l = (state.log || []).filter((e) => !known.has(answerKey(e))).map((e) => [e.id, e.t, e.r, e.f, e.g || 0, e.pr || 0, e.prd || 0]);
+  return { v: 1, p, l };
+}
+
+export function payloadState(payload) {  // the phone's message back in the shape of a progress, for mergeProgress
+  const p = {};
+  for (const [id, due, stability, difficulty, elapsed, scheduled, steps, reps, lapses, st, last, first, tries] of payload.p || []) {
+    p[id] = { c: { due: new Date(due * 60000).toISOString(), stability, difficulty, elapsed_days: elapsed, scheduled_days: scheduled,
+      learning_steps: steps, reps, lapses, state: st, last_review: last ? new Date(last * 60000).toISOString() : undefined }, first, tries };
+  }
+  const log = (payload.l || []).map(([id, t, r, f, g, pr, prd]) => ({ id, t, d: dayOf(new Date(t)), r, f, g, ...(pr ? { pr, prd } : {}) }));
+  return { p, log };
+}
+
+// The old progress (version 1: repeats after 1, 3 and 7 days) as FSRS cards. Each puzzle's answers in the log are
+// replayed (a first-try success counts as easy: the old schedule never showed it again); a puzzle whose answers are
+// older than the log starts from its box. A converted puzzle that is already due comes back within the next week,
+// spread out, instead of all at once.
+export function convert(old) {
+  const R = FSRS.Rating;
+  const state = Object.assign(emptyState(), { day: old.day || "", fresh: old.fresh || 0, freshTop: old.freshTop || 0,
+    extra: old.extra || 0, migrated: { from: 1, on: day() } });
+  state.log = (old.log || []).map((e) => ({ ...e, t: new Date(e.d + "T12:00:00").getTime(), g: e.r ? (e.f ? R.Easy : R.Good) : R.Again }));
+  const history = {};
+  for (const e of state.log) (history[e.id] = history[e.id] || []).push(e);
+  const today = day();
+  for (const [id, s] of Object.entries(old.p)) {
+    const answers = (history[id] || []).sort((a, b) => a.t - b.t);
+    let card = null;
+    for (const e of answers) card = fsrs().next(card || FSRS.createEmptyCard(new Date(e.t)), new Date(e.t), e.g).card;
+    if (!card) card = boxCard(id, s);
+    if (dayOf(card.due) <= today) card.due = new Date(day(1 + (hash(id) % 7)) + "T08:00:00");
+    const first = s.s === "done" || (answers.length && answers[0].f && answers[0].r) ? 1 : 0;
+    state.p[id] = { c: plainCard(card), first, tries: s.tries || answers.length || 1 };
+  }
+  return state;
+}
+
+function boxCard(id, s) {  // a puzzle with no answer left in the log: a card with the memory its box stood for
+  const box = typeof s.s === "number";
+  const days = box ? WAIT[Math.min(Math.max(s.s, 1), WAIT.length) - 1] : s.s === "learned" ? 30 : 8;
+  const due = box && s.due ? new Date(s.due + "T08:00:00") : new Date(day(1 + (hash(id) % (days > 8 ? 30 : 14))) + "T08:00:00");
+  const last = new Date(due.getTime() - days * 86400000);
+  return { ...FSRS.createEmptyCard(last), due, stability: days, difficulty: 5, reps: box ? s.s : 2,
+    lapses: box || s.s === "learned" ? 1 : 0, state: FSRS.State.Review, last_review: last, scheduled_days: days };
 }
 
 // ---------------------------------------------------------------- one puzzle on the board
@@ -178,7 +431,7 @@ export function startPuzzle(p) {
   return { p, node: { right: p.right, legal: p.legal, lines: p.lines, branches: p.tree ? p.tree.branches : null,
     best: p.tree ? p.tree.best : null },
     step: 1, moves: [], start, pos: start, last: p.last, busy: false, answer: null, line: null, positions: null, at: 0,
-    wrong: null };
+    wrong: null, t0: Date.now() };
 }
 
 // The answer's whole line from a step: the best answer and its reply at every step of the tree, then the rest.

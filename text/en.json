@@ -8,7 +8,8 @@
     "not_ready_text": "The first update hasn't finished. It downloads your games and checks them with Stockfish; you can follow it in Settings > Updates & data.",
     "phone_only_laptop": "This part works in the app on the laptop.",
     "help_label": "What does this mean?",
-    "new_numbers": "New numbers are in"
+    "new_numbers": "New numbers are in",
+    "start_failed": "Chess Coach couldn't start"
   },
   "nav": {
     "today": "Today",
@@ -155,11 +156,15 @@
       "faster": "Faster",
       "nightly": "Nightly update",
       "nightly_hint": "Runs by itself; the app doesn't need to be open.",
-      "nightly_on": "Every night at 23:00, after 10 idle minutes, plugged in",
+      "nightly_on": "Every night at {time}, after 10 idle minutes, plugged in",
       "nightly_next": "Next run: {when}",
       "nightly_missing": "The nightly task isn't set up on this computer.",
       "note": "Weekly note by the local model (Sundays)",
-      "note_missing": "Needs Ollama, which isn't installed."
+      "note_missing": "Needs Ollama, which isn't installed.",
+      "nightly_time": "Time of the nightly update",
+      "target": "Target rating (chess.com rapid)",
+      "target_hint": "The level you're working towards: the trainer compares you with players at this level.",
+      "target_auto": "Automatic: your rapid rating + 300"
     },
     "bot": {
       "who": "Who you play",
@@ -237,6 +242,15 @@
     "rose": "Rose",
     "night": "Night"
   },
+  "board": {
+    "label": "Chess board, {color} at the bottom",
+    "promote": {
+      "q": "Queen",
+      "r": "Rook",
+      "b": "Bishop",
+      "n": "Knight"
+    }
+  },
   "colors": {
     "sun": "Sun",
     "aqua": "Aqua",
@@ -289,15 +303,15 @@
     ],
     "pz_today": [
       "Today's puzzles",
-      "Positions from your own games where you made a big mistake or missed a brilliant move. Find the best move: the board checks it against Stockfish's answer."
+      "Positions from your own games where you made a big mistake or missed a brilliant move, then puzzles from Lichess on the same kinds of mistakes, near your puzzle rating. Find the best move: the board checks it."
     ],
     "pz_new": [
       "New",
-      "{per_day} new puzzles a day from your games of the last {days} days, newest first. When you finish them, you can ask for more."
+      "{per_day} new puzzles a day from your games of the last {days} days, newest first, then a few Lichess puzzles near your puzzle rating, on the themes of your mistakes. When you finish them, you can ask for more."
     ],
     "pz_due": [
       "Coming back",
-      "A puzzle you got wrong comes back after 1 day, then after 3 days, then after a week. Solve it at the one-week review and it counts as learned."
+      "When a puzzle comes back is set by FSRS, a spaced-repetition method: from your answers it estimates how fast you forget, and shows a puzzle again while you'd still solve it 9 times in 10. A wrong answer brings it back the next day; every right answer makes the wait longer."
     ],
     "top_motif": [
       "Your most common mistake",
@@ -373,7 +387,103 @@
     ],
     "pz_learned": [
       "Learned",
-      "Puzzles you got wrong at first and then solved at the one-week review."
+      "Puzzles you'd still remember after 3 weeks or more, by FSRS's estimate from your answers. They still come back now and then, a long time apart."
+    ],
+    "target": [
+      "Target rating",
+      "Your goal, as a chess.com rapid rating. The trainer downloads Lichess games of players at this level, and at your level now, to compare you with them. Lichess ratings differ from chess.com's, so the app moves your numbers onto Lichess's scale with an estimate: the Maia rating that predicts your moves best (Gojo bot's rating sweep). After a change, run lichess_data.bat again: it fetches games at the new level."
+    ],
+    "pz_rating": [
+      "Puzzle rating",
+      "Your rating for puzzles, from the Lichess puzzles you solve: each puzzle has its own rating, and a harder one moves you more (Glicko-2, the system Lichess uses). It's on Lichess's puzzle scale, not your chess.com game rating. The ± is how sure it is: it gets smaller as you solve more. Puzzles from your own games don't change it: they have no rating."
+    ],
+    "foresight": [
+      "Mistakes you haven't made yet",
+      "Gojo bot learned from your games which moves you play. In the positions you reach most often (in your games, and in Lichess games at your level in your openings), it guessed the moves you'd likely play there, and Stockfish checked each one. When a move you'd likely play is a mistake, the position becomes a puzzle, so you can fix it before it costs you a game. In a test on your newest games (which the bot never learned from), you really did blunder far more often in positions like these. The percentage is how often Gojo bot expects you to play that move there."
+    ],
+    "psync": [
+      "Laptop and phone",
+      "Your puzzle answers on both. The laptop's answers reach the phone with every update (the nightly one or Update now). The phone's answers come to the laptop when you show its codes to the laptop's camera: nothing goes through the internet, no account, no server. For each puzzle the newest answer counts, and the puzzle rating is worked out again from all your answers, so both end up the same. Your answer times are in the phone app's data, which is public like the puzzles already are."
+    ],
+    "playout_finish": [
+      "Finish the job",
+      "Positions of your games where your winning chances stayed at {t}% or more for {moves} of your moves in a row, and you still didn't win. Play it to the end against the bot: only a win counts. {t}% comes from your own conversion curve (below). One you don't win comes back later, on the puzzles' schedule."
+    ],
+    "playout_save": [
+      "Save the game",
+      "Positions of your games where your winning chances stayed at {low}% or less for {moves} of your moves in a row, and you lost (not where a forced mate was already on the board). Play it to the end against the bot: a draw or a win counts. One you don't save comes back later, on the puzzles' schedule."
+    ],
+    "playout_resign": [
+      "When the bot resigns",
+      "Stockfish checks the bot's position at each of its turns. When it gives the bot under {below}% winning chances (about 10 pawns down, or a forced mate) {moves} turns in a row, the bot resigns, so you don't have to mate every lone king. Base Maia-3 plays like an ordinary player of the rating you pick (default: your level, the Maia-3 rating that predicts your moves best in that time control, an estimate on Lichess's scale); Gojo bot plays like you."
+    ],
+    "playout_clock": [
+      "Clock",
+      "Off: take your time. Your clock then: the time you had left at this moment of that game, plus its increment after each of your moves; when it runs out you lose (a draw if the bot couldn't mate you). It's on by default for a game you lost on time. Only your clock runs: the bot answers at once."
+    ],
+    "playout_curve": [
+      "Conversion curve",
+      "For each level of winning chances: the share of your games (not daily) that you won after staying at that level or above for {moves} of your moves in a row, and how many games that was. Clearly winning = the lowest level from which you won at least {rate} of them (3 in 4). As you convert better, it drops, and the positions get harder."
+    ],
+    "po_today": [
+      "Play-out trainer",
+      "Finish the job: positions where you were clearly winning and didn't win. Save the game: clearly losing, and you lost. To redo today = the ones you didn't manage, back on their day; new = the ones you haven't tried yet."
+    ],
+    "po_weeks": [
+      "Play-out trainer by week",
+      "For each week (Monday to Sunday): the positions you finished (a win) or saved (a draw or a win), of the ones you tried that counted. A try counts when the position was new or due again that day."
+    ],
+    "review_last": [
+      "Review my last game",
+      "Downloads only this month's games from chess.com and lets Stockfish check only the new ones (the same depth as always), then opens your newest game at its first key moment. Puzzles, best moves and the numbers wait for the next full update. chess.com lists a finished game within seconds."
+    ],
+    "key_moments": [
+      "Key moments",
+      "Your biggest drops in winning chances in this game (your blunders and mistakes, at most 4): click one to go there."
+    ],
+    "try_again": [
+      "Try again",
+      "The position before your mistake: play another move. Stockfish (the same depth as your games' check) says how many points of winning chances it costs against the position's own eval. Within 5 points counts as good, like the puzzles."
+    ],
+    "why": [
+      "Why is this a mistake?",
+      "Facts only: Stockfish's answer to your move and what it does (a hanging piece, a fork, a mate...), the material it wins in the end, and what the better move would have done. The mistake type comes from the same reading of the lines as in Mistakes. Kept in your data folder, so it opens at once next time."
+    ],
+    "compare": [
+      "Me vs others",
+      "Your numbers next to players at your level and at your target level (Lichess ratings, from your Elo sweep and the target in Settings > Analysis). Their games were checked by the same Stockfish settings and counted by the same rules as yours. \"You're worse\" or \"you're better\" shows only where the difference is clear (it would happen by chance less than 1 time in 100)."
+    ],
+    "cmp_blunders": [
+      "Big mistakes per 100 moves",
+      "How many of 100 moves were big mistakes (blunders), counting only moves made while the game was still open (winning chances between {low}% and {high}%), as the coach counts yours."
+    ],
+    "cmp_convert": [
+      "Winning positions you won",
+      "Of the games where Stockfish gave you {win}%+ winning chances at some point, the share you won."
+    ],
+    "cmp_time_trouble": [
+      "Moves in time trouble",
+      "The share of the open moves started with under {s} seconds on the clock."
+    ],
+    "cmp_accuracy": [
+      "Accuracy",
+      "The average accuracy of a game (the Lichess formula), from 0 to 100."
+    ],
+    "focus_gap": [
+      "One thing to work on",
+      "Where you differ most from players at your target level: of all the numbers compared (Progress > Me vs others), the one with the biggest clear gap. Without a comparison, it's the first weakness in your coach's notes."
+    ],
+    "ao_chosen": [
+      "Chosen",
+      "How often 2200+ players (the Lichess Elite Database) played this move in this position. The same position reached by another move order counts too."
+    ],
+    "ao_sf": [
+      "Stockfish",
+      "Your winning chances after the move, by Stockfish with the coach's settings. \"Good\" = within 5 points of the best move strong players chose there."
+    ],
+    "tablebase": [
+      "Tablebase",
+      "The Syzygy tablebase knows the result of every position with 5 pieces or fewer when both sides play perfectly: win, draw or loss. Here it judges your moves and plays the other side perfectly (the longest defense)."
     ]
   },
   "today": {
@@ -409,7 +519,17 @@
     "plan_sub": "From your coach's weekly plan · {day}",
     "plan_none": "Nothing planned for today.",
     "update_title": "Your games",
-    "games_line": "{games} games · last game {when}"
+    "games_line": "{games} games · last game {when}",
+    "tomorrow": "tomorrow",
+    "points": " points",
+    "first_lichess": "First up: a Lichess puzzle rated {rating} ({theme}).",
+    "first_foresight": "First up: a position you reached in {n} of your games, where you'd likely go wrong.",
+    "first_foresight_li": "First up: a position from {n} Lichess games at your level in your openings, where you'd likely go wrong.",
+    "po_title": "Play-out trainer",
+    "po_sub": "Positions of your games, played to the end",
+    "po_due": "To redo today",
+    "po_new": "New",
+    "po_open": "Open the trainer"
   },
   "metrics": {
     "converted": {
@@ -457,6 +577,18 @@
     "punish": {
       "label": "Punish the blunder",
       "prompt": "You just blundered here. Now play your opponent's side: find the move that punishes it."
+    },
+    "lichess": {
+      "label": "Lichess puzzle",
+      "prompt": "A puzzle on one of your mistake types. Find the best move."
+    },
+    "foresight": {
+      "label": "Mistake you haven't made yet",
+      "prompt": "You reach this position often, and Gojo bot thinks you'd likely go wrong here. Find a good move."
+    },
+    "endgame": {
+      "label": "Your endgame",
+      "prompt": "5 pieces or fewer: your move here changed the result in your game. Find a move that keeps it."
     }
   },
   "puzzles": {
@@ -486,8 +618,8 @@
     "story_missed": "In the game you played {move} instead of the sacrifice.",
     "story_instead": "In the game you played {move}.",
     "story_punish": "This is right after your blunder {move}.",
-    "done_first": "Solved on the first try: it won't come back.",
-    "learned": "Learned: you solved it again at the one-week review.",
+    "done_first": "Solved on the first try. {when}",
+    "learned": "Learned: you'd still remember it after 3 weeks. {when}",
     "tomorrow": "It comes back tomorrow.",
     "in_days": "It comes back in {n} days.",
     "chesscom": "Open this move on chess.com ↗",
@@ -507,7 +639,21 @@
       "clue": "إزاي تشوفها المرة الجاية"
     },
     "white": "White",
-    "black": "Black"
+    "black": "Black",
+    "meta_lichess": "Lichess puzzle · rated {rating} · {theme}",
+    "meta_foresight": "Reached in {n} of your games{opening}",
+    "meta_foresight_li": "From {n} Lichess games at your level in your openings{opening}",
+    "fs_right": "{move} is a good move here: it keeps your chances.",
+    "fs_title": "The mistake you haven't made yet:",
+    "fs_same": "That's the very mistake this puzzle is about:",
+    "fs_likely": "Gojo bot thinks you'd play {move} here {p} of the time.",
+    "fs_drop": "It would drop your winning chances from {before} to {after}.",
+    "fs_path": "How you get here: {path}",
+    "lichess_link": "See it on Lichess",
+    "rating_now": "Your puzzle rating: {r} ({change})",
+    "eg_right": "{move} keeps the {result} (tablebase).",
+    "eg_wrong": "{move} turns it into a {result} (tablebase).",
+    "eg_story": "In the game you played {move}: the tablebase says it turned a {from} into a {to}."
   },
   "play": {
     "kicker": "Play",
@@ -559,7 +705,10 @@
       "fivefold repetition": "repetition",
       "fifty moves": "the 50-move rule",
       "seventyfive moves": "the 75-move rule",
-      "ended by you": "ended by you"
+      "ended by you": "ended by you",
+      "bot resigned": "it resigned",
+      "timeout": "out of time",
+      "timeout vs insufficient material": "out of time, but it couldn't mate you"
     },
     "who": "Opponent: {bot} · plays like your {style}",
     "hidden": "hidden until you answer",
@@ -581,6 +730,60 @@
     "phone": "Play works in the app on the laptop: the bot runs there.",
     "who_maia": "Opponent: {bot}"
   },
+  "playout": {
+    "title": "Play-out trainer",
+    "views": {
+      "game": "A game",
+      "endgames": "Endgames"
+    },
+    "finish": "Finish the job",
+    "save": "Save the game",
+    "finish_sub": "You stayed clearly winning here and didn't win. Win it now.",
+    "save_sub": "You were clearly losing here and lost. Get a draw or a win now.",
+    "finish_first": "Finish or give up this play-out first.",
+    "press_start": "Press \"Play it out\".",
+    "no_data": "The positions appear after the next update (nightly or Update now).",
+    "mate_for": "mate in {n}",
+    "mate_against": "mated in {n}",
+    "queue": "To redo today: {due} · new: {fresh}",
+    "all_done": "All done for now. The next one you didn't manage comes back on {when}.",
+    "none": "No positions here yet: they come from your games after the next update.",
+    "results": {
+      "win": "you won",
+      "draw": "a draw",
+      "loss": "you lost"
+    },
+    "from": "Your {tc} game vs {opponent} ({rating}) · {date} · move {move}",
+    "then": "Here you were {eval} ({chance} winning chances). That game: {result} ({reason}).",
+    "opponent": "Opponent",
+    "maia": "Base Maia-3",
+    "gojo": "Gojo bot",
+    "rating": "Rating",
+    "level": "Your level ({elo})",
+    "clock": "Clock",
+    "clock_off": "Off",
+    "clock_game": "Your clock then: {time} + {inc} s",
+    "start": "Play it out",
+    "skip": "Skip",
+    "give_up": "Give up",
+    "done_finish": "Job done: {result} ({reason}).",
+    "done_save": "Saved: {result} ({reason}).",
+    "failed": "Not this time: {result} ({reason}).",
+    "failed_gave_up": "Not this time: you gave up.",
+    "back": "It comes back on {when}.",
+    "keep": "It comes back on {when}, to make it stick.",
+    "gone": "Done: it won't come back.",
+    "practice": "A repeat the same day is practice: it changes neither when the position comes back nor your weekly numbers.",
+    "again": "Try again",
+    "next": "Next position",
+    "open": "Open the game on chess.com",
+    "curve": "Your conversion curve",
+    "cols": {
+      "chance": "Winning chances",
+      "all": "All"
+    },
+    "curve_note": "Clearly winning = {t}% or more: from there you won {rate} of your games ({games}). Clearly losing = {low}% or less. In your games: {finish} to finish and {save} to save (the newest 100 of each are here)."
+  },
   "review": {
     "kicker": "Review",
     "titles": {
@@ -588,14 +791,16 @@
       "mistakes": "Your mistakes",
       "openings": "Your openings",
       "best": "Your best moves",
-      "habits": "Your habits"
+      "habits": "Your habits",
+      "after": "After the opening"
     },
     "tabs": {
       "games": "My games",
       "mistakes": "Mistakes",
       "openings": "Openings",
       "best": "Best moves",
-      "habits": "Habits"
+      "habits": "Habits",
+      "after": "After the opening"
     },
     "scope": "Time control",
     "all_results": "All results",
@@ -644,7 +849,68 @@
     },
     "no_analysis": "Stockfish hasn't checked this game yet: the next update does.",
     "phone": "My games works in the app on the laptop (the phone shows the summaries).",
-    "chart": "Your chance to win, move by move"
+    "chart": "Your chance to win, move by move",
+    "ends": {
+      "checkmate": "checkmate",
+      "timeout": "timeout",
+      "resignation": "resignation",
+      "abandonment": "abandonment",
+      "agreement": "agreement",
+      "repetition": "repetition",
+      "stalemate": "stalemate",
+      "insufficient material": "insufficient material",
+      "timeout vs insufficient material": "timeout vs insufficient material",
+      "50-move rule": "50-move rule",
+      "aborted": "aborted"
+    },
+    "last": {
+      "button": "Review my last game",
+      "started": "Getting your last game: this month's games from chess.com, then Stockfish checks the new ones (about a minute).",
+      "failed": "It didn't work: {error}"
+    },
+    "key": {
+      "title": "Key moments",
+      "none": "No big mistakes in this game."
+    },
+    "try": {
+      "button": "Try again",
+      "prompt": "Your turn: find a better move than {played}.",
+      "thinking": "Stockfish is checking your move…",
+      "good": "Good find: {move} is about as good as Stockfish's best move.",
+      "better": "{move} is better than your game move, but it still costs {loss} points of winning chances.",
+      "worse": "{move} isn't better: it costs {loss} points of winning chances.",
+      "same": "That's the move you played: it costs {loss} points of winning chances.",
+      "again": "Try another move",
+      "answer": "Show the answer"
+    },
+    "why": {
+      "button": "Why is this a mistake?",
+      "loading": "Looking at it…",
+      "drop": "{move} dropped your winning chances from {before} to {after}.",
+      "a_mate": "It allows a mate: {line}.",
+      "a_hanging": "It leaves your {piece} on {square} without enough protection: the answer is {reply}.",
+      "a_fork": "It allows a fork: {reply} attacks {a} and {b}.",
+      "a_pin": "It allows a pin on {a} in front of {b} ({line}).",
+      "a_skewer": "It allows an attack on {a} and what's behind it ({line}).",
+      "a_discovered": "It allows a discovered attack ({line}).",
+      "a_trapped": "It lets your opponent trap {a} ({line}).",
+      "a_tactic": "It allows a tactic ({line}).",
+      "a_none": "No quick tactic: after Stockfish's answer ({line}) your position is simply worse.",
+      "a_gain": "In the end you lose material worth about {n} pawns.",
+      "best": "Better was {best}.",
+      "m_mate": "Better was {best}: it mates ({line}).",
+      "m_gain": "Better was {best}: it wins material worth about {n} pawns ({line}).",
+      "type": "Mistake type: {label}.",
+      "on": "your {piece} on {square}",
+      "pieces": {
+        "pawn": "pawn",
+        "knight": "knight",
+        "bishop": "bishop",
+        "rook": "rook",
+        "queen": "queen",
+        "king": "king"
+      }
+    }
   },
   "sections": {
     "results": [
@@ -776,13 +1042,15 @@
       "ratings": "Are you getting better?",
       "trends": "Mistakes, week by week",
       "coach": "Your coach's notes",
-      "puzzles": "Your puzzle progress"
+      "puzzles": "Your puzzle progress",
+      "compare": "You and other players"
     },
     "tabs": {
       "ratings": "Ratings",
       "trends": "Trends",
       "coach": "Coach's notes",
-      "puzzles": "Puzzles"
+      "puzzles": "Puzzles",
+      "compare": "Me vs others"
     },
     "trends_intro": "Each point counts your last 4 weeks up to that week, so one bad day doesn't swing it. The dashed line is your coach's goal.",
     "chart_blunders": "Big mistakes per 100 moves after the opening",
@@ -803,13 +1071,201 @@
       "set": "In your set",
       "week": "Week",
       "tried": "New puzzles tried",
-      "right": "Right the first time"
+      "right": "Right the first time",
+      "finish": "Finish the job",
+      "save": "Save the game"
     },
     "all_themes": "All themes",
     "untyped": "No type yet",
     "top": " (your most common mistake)",
     "of": "{a} of {b}",
     "log_since": "Answers are logged since {date}.",
-    "pz_note": "The real sign that the training works is in your games: the trend of your most common mistake (Trends)."
+    "pz_note": "The real sign that the training works is in your games: the trend of your most common mistake (Trends).",
+    "pz_rating": "Your puzzle rating",
+    "pz_rating_none": "Solve a Lichess puzzle in Today to get one.",
+    "pz_rating_count": "from {n} Lichess puzzles",
+    "lichess_row": "Lichess puzzles",
+    "foresight_row": "Mistakes you haven't made yet",
+    "po_weeks": "Play-out trainer, week by week",
+    "po_note": "Only the first try of a position on its day counts; a repeat the same day is practice.",
+    "endgame_row": "Your endgames"
+  },
+  "facts": {
+    "games_of": "{0} games",
+    "tc_rating": "{0} rating",
+    "tc_month": "{0}, {1}",
+    "settling": " (starting rating still settling)",
+    "rating_story": "{0}: your rating story",
+    "rating_end": "{0} rating at the end of {1}",
+    "as_color": "{0} ({1})",
+    "coach": "Coach's notes: {0}",
+    "last4": "Last 4 weeks ({0} – {1})",
+    "before4": "The 4 weeks before ({0} – {1})",
+    "upto": "The 4 weeks up to the week of {0} ({1} – {2})",
+    "ended": "{0}: {1}",
+    "state": {
+      "Winning": "Winning when it ended",
+      "Losing": "Losing when it ended",
+      "About equal": "About equal when it ended"
+    },
+    "left": "{0} left (moves after the opening)",
+    "under": "Under {0}",
+    "or_more": "{0} or more",
+    "seconds_few": "{0} s",
+    "seconds_many": "{0} s"
+  },
+  "lichess": {
+    "groups": {
+      "back_rank": "back-rank mate",
+      "mate": "mate in 1 to 3",
+      "defense": "stopping a threat",
+      "fork": "fork",
+      "pin": "pin",
+      "skewer": "skewer",
+      "discovered": "discovered attack",
+      "trapped": "trapped piece",
+      "hanging": "a piece left hanging",
+      "tactic": "other tactics"
+    }
+  },
+  "psync": {
+    "send": "Send to laptop",
+    "get": "Get from phone",
+    "close": "Close",
+    "send_title": "Send your answers to the laptop",
+    "send_hint": "{n} answers the laptop doesn't have yet. On the laptop: Today > Get from phone, then hold this screen up to its camera.",
+    "code_of": "Code {k} of {n}: keep the phone still until the laptop has read them all.",
+    "copy": "Copy as text",
+    "copied": "Copied: paste it on the laptop (Today > Get from phone).",
+    "nothing": "Nothing new to send: the laptop has all your answers.",
+    "get_title": "Get your answers from the phone",
+    "get_hint": "On the phone: Today > Send to laptop, then hold the phone up to the camera, about a hand's length away.",
+    "starting": "Opening the camera...",
+    "looking": "Looking for the codes...",
+    "read_of": "Read {k} of {n} codes...",
+    "no_camera": "The camera can't be opened ({why}). Paste the text from the phone instead.",
+    "or_paste": "Or paste the text the phone copied:",
+    "paste": "CC1:...",
+    "add": "Add",
+    "bad": "That isn't a message from the phone.",
+    "done": "Added {n} answers from the phone."
+  },
+  "compare": {
+    "none_title": "Not compared yet",
+    "none": "Double-click me_vs_others.bat (about 1.5 hours): Stockfish checks Lichess games of players at your level and at your target level the same way as yours, and this page compares you with them after the next update.",
+    "intro": "Your rated games of the last {days} days next to Lichess players at your level and at your target level, all checked with the same Stockfish settings. Blitz is compared with blitz and rapid with rapid (the Lichess sample has no bullet).",
+    "gaps": "Your biggest gaps",
+    "no_gap": "No clear gap yet: where you differ, it could still be chance.",
+    "cols": {
+      "metric": "",
+      "me": "You",
+      "level": "Your level (~{r})",
+      "target": "Target (~{r})"
+    },
+    "metrics": {
+      "opening": "Big mistakes in the opening",
+      "middlegame": "Big mistakes in the middlegame",
+      "endgame": "Big mistakes in the endgame",
+      "convert": "Winning positions you won",
+      "time_trouble": "Moves in time trouble",
+      "accuracy": "Accuracy"
+    },
+    "units": {
+      "per100": "per 100 moves"
+    },
+    "worse": "you're worse",
+    "better": "you're better",
+    "who": {
+      "me": "You",
+      "level": "Your level",
+      "target": "Target level"
+    },
+    "gap_line": "{metric} ({tc}): you {me}, {who} {them}.",
+    "sample": "Games: yours {me}; Lichess players at your level {level}, at the target {target} (a game counts once for each player).",
+    "top_why": {
+      "target": "Your biggest clear gap to Lichess players at your target level.",
+      "level": "Your biggest clear gap to Lichess players at your level."
+    },
+    "see_all": "See all comparisons"
+  },
+  "ao": {
+    "none_title": "Nothing to quiz yet",
+    "none": "This needs the Lichess games (lichess_data.bat) and an update after them (the nightly one, or Update now): once a week it reads the 2200+ players' games, about 5 minutes.",
+    "intro": "Positions you reach at moves {from}-{to} of your most played openings, with what 2200+ players chose there and Stockfish's verdict. What would you play? Right = a move strong players chose that Stockfish doesn't punish.",
+    "openings": "Your most played openings. White: {white}. Black: {black}.",
+    "prompt": "What would you play here?",
+    "meta": "You reached this in {n} of your games · {opening}",
+    "moved": "Strong players rarely reach your position at move {n}, so this is the nearest earlier one they do.",
+    "right": "Right!",
+    "wrong": "Not this time",
+    "good": "{move} is what strong players play here, and Stockfish agrees.",
+    "punished": "Strong players chose {move} sometimes, but Stockfish doesn't like it here.",
+    "not_strong": "{move} isn't a move strong players chose here.",
+    "strong_title": "What 2200+ players chose ({n} games)",
+    "cols": {
+      "move": "Move",
+      "chosen": "Chosen",
+      "sf": "Stockfish"
+    },
+    "verdict": {
+      "good": "good",
+      "inaccuracy": "inaccuracy",
+      "mistake": "mistake",
+      "blunder": "blunder"
+    },
+    "yours": "You played here: {moves}",
+    "your_move": "{san} ({n}×)",
+    "path": "How you get here: {path}",
+    "score": "{right} of {done} right so far",
+    "next": "Next position",
+    "show": "Show the answer"
+  },
+  "eg": {
+    "title": "Endgames",
+    "none_title": "No tablebase yet",
+    "none": "Double-click syzygy_data.bat (984 MB, about 10-20 minutes, depending on the connection). After the next update (tonight, or Update now) your endgames and the must-know positions are here.",
+    "mine": "Your endgames",
+    "mine_sub": "Positions of 5 pieces or fewer where your move in a game changed the result.",
+    "mine_none": "None yet.",
+    "must": "Must-know endgames",
+    "must_names": {
+      "kp_win": "King and pawn against king",
+      "kp_hold": "King against king and pawn",
+      "kp_sixth": "King and pawn, the king on the 6th rank",
+      "lucena": "Lucena position",
+      "philidor": "Philidor position",
+      "kqk": "Mate with the queen",
+      "krk": "Mate with the rook",
+      "q_vs_pawn": "Queen against a pawn on the 7th",
+      "c_pawn_hold": "c-pawn on the 7th against a queen"
+    },
+    "goal": {
+      "win": "Win it",
+      "draw": "Hold the draw"
+    },
+    "results": {
+      "win": "win",
+      "draw": "draw",
+      "loss": "loss"
+    },
+    "your_turn": "your move with {color}",
+    "right": "Done!",
+    "wrong": "Not this time",
+    "changed": "{move} turns the {from} into a {to}. The tablebase plays perfectly, so the try ends here.",
+    "kept": "{move}: still a {result}.",
+    "won": "Mate: you won it against perfect defense.",
+    "drawn": "The game ended in a draw: held.",
+    "held": "Held: {n} moves without letting the draw slip.",
+    "too_slow": "Still winning, but no mate after {n} moves: look for a quicker way.",
+    "draw_count": "Moves held: {n} of {of}",
+    "best": "Show the best move",
+    "best_is": "The tablebase's move: {move}.",
+    "with_help": "(with a hint, so it doesn't count as done yet)",
+    "start": "Start again",
+    "back": "Back to the list",
+    "judge": "The tablebase judges every move.",
+    "game_line": "{date} · against {opponent} · {tc}",
+    "done_mark": "✓ done",
+    "tries": "{n} tries"
   }
 }

@@ -3,11 +3,14 @@
 
 import * as api from "../api.js";
 import { ago, arText, el, fmtDate, helpButton, iso, n, pct, toast } from "../dom.js";
-import { t } from "../i18n.js";
+import { locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { focusOf, todaysPlan } from "../coach.js";
-import { apply, day, finishLine, numbered, placement, startPuzzle, Trainer } from "../puzzles.js";
+import { apply, day, finishLine, numbered, payloadState, placement, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
+import { readCodes, showCodes } from "../sync.js";
 import { play as playSound } from "../sound.js";
+import * as PO from "../playout.js";
+import { whyText } from "../why.js";
 
 let ctx = null;
 let trainer = null;
@@ -98,10 +101,29 @@ function headerRight() {
 function renderOverview(main) {
   const now = new Date();
   main.append(el("header", "top",
-    el("div", null, el("p", "kicker", `${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${greeting()}`),
+    el("div", null, el("p", "kicker", `${now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })} · ${greeting()}`),
       el("h1", null, t("today.title"))),
     headerRight()));
-  main.append(el("div", "today", puzzlesCard(), focusCard(), planCard()));
+  main.append(el("div", "today", puzzlesCard(), focusCard(), planCard(), playoutCard()));
+}
+
+// The play-out trainer (trainer step 5, laptop only): how many positions are due again today and how many are new.
+function playoutCard() {
+  if (api.PHONE || !ctx.data.playout || !(ctx.state.bot || {}).installed) return null;
+  const card = el("article", "card");
+  card.append(el("div", "card-head", el("div", null, el("h2", null, t("today.po_title")), el("p", "sub", t("today.po_sub"))),
+    helpButton("po_today")));
+  const body = el("div", "split");
+  card.append(body);
+  PO.loadState().then((state) => {
+    const [finish, save] = PO.KINDS.map((kind) => PO.queue(ctx.data, state, kind));
+    body.replaceChildren(
+      el("div", null, el("span", "lbl", t("today.po_due")), el("b", null, n(finish.due.length + save.due.length))),
+      el("div", null, el("span", "lbl", t("today.po_new")), el("b", null, n(finish.fresh.length + save.fresh.length))));
+    const kind = finish.due.length || !save.due.length ? "finish" : "save";
+    card.append(el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("play", kind) }, t("today.po_open")));
+  });
+  return card;
 }
 
 function puzzlesCard() {
@@ -123,9 +145,6 @@ function puzzlesCard() {
     const review = trainer.st(next);
     mini.append(el("span", "tag", el("i", { style: { background: KIND_COLORS[next.kind] } }),
       t("kinds." + next.kind + ".label") + (review ? " · " + t("puzzles.review") : "")));
-    const played = new Date(next.date + "T00:00:00");
-    const days = Math.round((new Date(day() + "T00:00:00") - played) / 86400000);
-    const when = days === 0 ? "today" : days === 1 ? "yesterday" : "on " + fmtDate(next.date, { day: "numeric", month: "short" });
     info.append(
       el("div", "big-num", n(left), el("small", null, t("today.count"))),
       el("div", "split",
@@ -134,19 +153,18 @@ function puzzlesCard() {
         el("div", null, el("span", "lbl", t("today.done")), el("b", null, n(done)))),
       el("div", "bar", el("i", { style: { width: Math.max(2, Math.round((done / Math.max(1, done + left)) * 100)) + "%" } })),
       el("button", { class: "btn primary big", type: "button", onclick: () => ctx.go("today", "puzzles") }, done ? t("today.continue") : t("today.start")),
-      el("p", "fine", t("today.first", { tc: next.time_class, when, opponent: next.opponent,
-        rating: next.opp_rating ? ` (${n(next.opp_rating)})` : "", color: t("puzzles." + next.color) })));
+      el("p", "fine", firstLine(next)));
   } else {
     const waiting = trainer.waiting();
     mini.append(el("div", "done-mark", "✓"));
-    info.append(el("div", "big-num", t("today.all_done")),
-      el("p", "fine", waiting.length ? t("today.all_done_sub", { when: waiting[0] === day(1) ? "tomorrow" : fmtDate(waiting[0]) }) : t("today.no_reviews")));
+    info.append(el("div", "big-num done-title", t("today.all_done")),
+      el("p", "fine", waiting.length ? t("today.all_done_sub", { when: waiting[0] === day(1) ? t("today.tomorrow") : fmtDate(waiting[0]) }) : t("today.no_reviews")));
     if (plan.unseen.length) {
       info.append(el("button", { class: "btn primary big", type: "button", onclick: () => { trainer.moreToday(); ctx.go("today", "puzzles"); } },
         t("puzzles.more", { n: Math.min(set.new_per_day, plan.unseen.length) })));
     }
   }
-  card.append(el("div", "pz", mini, info));
+  card.append(el("div", "pz", mini, info), syncRow());
   if (set.top_motif && ctx.data.motif_labels && ctx.data.motif_labels[set.top_motif]) {
     const motif = ctx.data.motif_labels[set.top_motif].toLowerCase();
     card.append(el("div", "pz-foot", el("span", "spark", "✦"),
@@ -155,9 +173,66 @@ function puzzlesCard() {
   return card;
 }
 
-const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)" };
+// Puzzle progress between the phone and the laptop (trainer step 4): the phone shows its new answers as QR codes, the
+// laptop reads them with its camera. The laptop's answers reach the phone with every publish.
+function syncRow() {
+  const button = api.PHONE
+    ? el("button", { class: "btn small", type: "button", onclick: () => showCodes(syncPayload(trainer.state, ctx.data.puzzle_progress)).catch((e) => toast(e.message, true)) }, t("psync.send"))
+    : el("button", { class: "btn small", type: "button", onclick: () => readCodes(fromPhone) }, t("psync.get"));
+  return el("div", "pz-sync", button, helpButton("psync"));
+}
+
+async function fromPhone(payload) {
+  const remote = payloadState(payload);
+  const have = new Set(trainer.items.map((p) => p.id));
+  const missing = Object.keys(remote.p).filter((id) => id.startsWith("lichess:") && !have.has(id)).map((id) => id.slice(8));
+  if (missing.length) {  // Lichess puzzles tried on the phone: the laptop makes them from its own download
+    const answer = await api.get("/api/lichess?ids=" + encodeURIComponent(missing.join(",")));
+    remote.keep = Object.fromEntries((answer.items || []).map((p) => [p.id, p]));
+  }
+  const got = trainer.merge(remote);
+  await trainer.save();
+  refreshCount();
+  ctx.go("today");
+  return got.added;
+}
+
+const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
+  foresight: "var(--warn)", endgame: "var(--good)" };
+
+// The line under Today's puzzle card about the first puzzle: its game, or for a Lichess puzzle its rating and theme.
+function firstLine(next) {
+  if (next.kind === "lichess") return t("today.first_lichess", { rating: n(next.rating), theme: t("lichess.groups." + next.group) });
+  if (next.kind === "foresight") return next.games ? t("today.first_foresight", { n: n(next.games) }) : t("today.first_foresight_li", { n: n(next.lichess) });
+  const days = Math.round((new Date(day() + "T00:00:00") - new Date(next.date + "T00:00:00")) / 86400000);
+  const when = days === 0 ? "today" : days === 1 ? "yesterday" : "on " + fmtDate(next.date, { day: "numeric", month: "short" });
+  return t("today.first", { tc: next.time_class, when, opponent: next.opponent,
+    rating: next.opp_rating ? ` (${n(next.opp_rating)})` : "", color: t("puzzles." + next.color) });
+}
+
+// Trainer step 8: the biggest clear gap between me and players at my target level (Progress > Me vs others) is the one
+// thing to work on; without a comparison, the coach's focus.
+const cmpValue = (unit, v) => (v == null ? "–" : unit === "pct" ? v + "%" : String(v));  // as Progress > Me vs others
+
+function gapCard(g) {
+  const card = el("article", "card focus");
+  card.append(el("div", "card-head", el("span", "eyebrow", t("today.focus")), helpButton("focus_gap")));
+  card.append(el("h2", "focus-title", `${t("compare.metrics." + g.key)} (${t("scopes." + g.tc)})`), el("p", "why", t("compare.top_why." + g.against)));
+  const rows = [["me", g.me], ["level", g.level], ["target", g.target]].filter(([, v]) => v != null);
+  const most = Math.max(...rows.map(([, v]) => v), 1e-9);
+  const unit = g.unit === "per100" ? t("compare.units.per100") : "";
+  card.append(el("div", "cmp-bars", ...rows.map(([who, v]) => el("div", "cmp-bar" + (who === "me" ? " me" : ""),
+    el("span", "lbl", t("compare.who." + who)), el("span", "track", el("i", { style: { width: Math.max(2, (v / most) * 100) + "%" } })),
+    el("b", null, cmpValue(g.unit, v))))));
+  if (unit) card.append(el("p", "fine", t("compare.metrics." + g.key) + " " + unit));
+  card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "compare") }, t("compare.see_all")),
+    el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
+  return card;
+}
 
 function focusCard() {
+  const gap = ctx.data.compare && ctx.data.compare.top;
+  if (gap) return gapCard(gap);
   const card = el("article", "card focus");
   card.append(el("div", "card-head", el("span", "eyebrow", t("today.focus")), helpButton("focus")));
   const f = focusOf(ctx.data);
@@ -179,7 +254,7 @@ function focusCard() {
       el("p", "metric-label", t(`metrics.${f.metric}.label`, { scope: scope.toLowerCase() })),
       el("div", "goalbar", el("i", { style: { width: width + "%" } }), el("b", { style: { left: mark + "%" } })),
       el("p", "fine", t("today.focus_fine", { scope, base: f.base ? t(`metrics.${f.metric}.base`, { n: f.base }) : "" }) +
-        (f.reached ? "" : " · " + t("today.to_go", { left: (Math.round(leftToGo * 10) / 10) + (f.share ? " points" : "") })))));
+        (f.reached ? "" : " · " + t("today.to_go", { left: (Math.round(leftToGo * 10) / 10) + (f.share ? t("today.points") : "") })))));
   }
   if (f.advice) card.append(el("div", { class: "rule", dir: "rtl", lang: "ar" }, el("span", "rule-lbl", t("today.advice")), arText("p", f.advice)));
   card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
@@ -189,7 +264,7 @@ function focusCard() {
 function planCard() {
   const plan = todaysPlan(ctx.data);
   const card = el("article", "card plan");
-  const weekday = new Date().toLocaleDateString("en-GB", { weekday: "long" });
+  const weekday = new Date().toLocaleDateString(locale(), { weekday: "long" });
   card.append(el("div", "card-head", el("div", null, el("h2", null, t("today.plan")), el("p", "sub", t("today.plan_sub", { day: weekday }))),
     helpButton("plan")));
   if (!plan || !plan.tasks.length) {
@@ -286,6 +361,10 @@ function drawBoard(animate) {
   if (cur.wrong && cur.at === cur.wrong.at) {
     state.arrows.push(arrow(cur.wrong.uci, "bad", true));
     if (next) state.arrows.push(arrow(next.uci, "", false));
+    if (p.mistake && cur.at === 0 && cur.wrong.uci !== p.mistake) state.arrows.push(arrow(p.mistake, "bad", true));
+  } else if (p.mistake && cur.at === 0) {  // a mistake you haven't made yet: the likely mistake, and the answer
+    state.arrows.push(arrow(p.mistake, "bad", true));
+    if (next) state.arrows.push(arrow(next.uci, "", false));
   } else if (next) {
     state.arrows.push(arrow(next.uci, cur.at % 2 === 0 ? "" : "mine", cur.at % 2 === 1));
   }
@@ -326,8 +405,8 @@ function onMove(uci, { dropped } = {}) {
 }
 
 function finish(right, uci, branch) {
-  const result = trainer.answer(cur.p, right);
-  cur.answer = { uci, right, before: result.before, after: result.after };
+  const result = trainer.answer(cur.p, right, (Date.now() - cur.t0) / 1000);
+  cur.answer = { uci, right, before: result.before, after: result.after, rating: result.rating };
   finishLine(cur, right, uci, branch);
   lastAt = cur.at;
   playSound(right ? "end" : "move");
@@ -352,13 +431,18 @@ function stepTo(at) {
 }
 
 function metaLine(p) {
+  if (p.kind === "lichess") return t("puzzles.meta_lichess", { rating: n(p.rating), theme: t("lichess.groups." + p.group) });
+  if (p.kind === "foresight") {
+    const opening = p.opening ? " · " + (openingAr(p.opening) || p.opening) : "";
+    return p.games ? t("puzzles.meta_foresight", { n: n(p.games), opening }) : t("puzzles.meta_foresight_li", { n: n(p.lichess), opening });
+  }
   return t("puzzles.meta", { tc: p.time_class.charAt(0).toUpperCase() + p.time_class.slice(1), control: p.control,
     date: fmtDate(p.date), opponent: p.opponent, rating: p.opp_rating ? ` (${n(p.opp_rating)})` : "" });
 }
 
 function tag(p, review) {
   return el("span", "chip", el("i", { class: "kind-dot", style: { background: KIND_COLORS[p.kind] } }),
-    t("kinds." + p.kind + ".label") + (review && typeof review.s === "number" ? " · " + t("puzzles.review") : ""));
+    t("kinds." + p.kind + ".label") + (review ? " · " + t("puzzles.review") : ""));
 }
 
 function beforePanel() {
@@ -401,6 +485,8 @@ function afterPanel() {
   if (a.right) {
     verdict = [t("puzzles.right"), "good"];
     detail = c.step > 1 ? t("puzzles.found_all", { n: c.step })
+      : p.kind === "foresight" ? t("puzzles.fs_right", { move: label(c.moves[0].san) })
+      : p.kind === "endgame" ? t("puzzles.eg_right", { move: label(c.moves[0].san), result: t("eg.results." + p.tb.goal) })
       : p.right.length > 1 ? t("puzzles.one_of_two", { move: label(c.moves[0].san) }) : t("puzzles.best", { move: label(c.moves[0].san) });
   } else if (a.uci == null) {
     verdict = [t("puzzles.shown"), "bad"];
@@ -408,27 +494,51 @@ function afterPanel() {
     verdict = [t("puzzles.wrong"), "bad"];
     const line = lines.find(([u]) => u === a.uci);
     const where = c.step > 1 ? t("puzzles.step", { step: c.step }) : "";
-    detail = el("span", null, where + (line
+    const tbResult = p.kind === "endgame" && line ? ({ 100: "win", 50: "draw", 0: "loss" })[line[2]] : null;
+    detail = tbResult ? el("span", null, t("puzzles.eg_wrong", { move: label(c.wrong.san), result: t("eg.results." + tbResult) }), " ", helpButton("tablebase"))
+      : el("span", null, where + (line
       ? t("puzzles.kept", { move: label(c.wrong.san), mine: pct(line[2] / 100), best: pct(lines[0][2] / 100) })
       : t("puzzles.worse", { move: label(c.wrong.san) })), " ", line ? helpButton("win_chance") : null);
   }
   out.push(el("p", "pz-verdict " + verdict[1], verdict[0]));
   if (detail) out.push(el("p", null, detail));
-  if (p.motif && ctx.data.motif_labels && ctx.data.motif_labels[p.motif]) {
+  if (p.motif && p.kind !== "foresight" && ctx.data.motif_labels && ctx.data.motif_labels[p.motif]) {
     out.push(el("p", "pz-note", t("puzzles.theme", { motif: ctx.data.motif_labels[p.motif] }) +
       (p.motif === trainer.set.top_motif ? t("puzzles.your_top") : "")));
   }
-  if (p.explain) out.push(explainBox(p.explain));
+  if (p.kind === "lichess") {
+    out.push(el("p", "pz-note", t("puzzles.theme", { motif: t("lichess.groups." + p.group) })));
+    if (a.rating) {
+      const now = Math.round(a.rating.after.r), change = now - Math.round(a.rating.before.r);
+      out.push(el("p", "pz-note", t("puzzles.rating_now", { r: n(now), change: (change > 0 ? "+" : "") + change }), " ", helpButton("pz_rating")));
+    }
+  } else if (p.kind === "foresight") out.push(foresightBox(p, a));
+  else if (p.explain) out.push(explainBox(p.explain));
   else {
-    const story = p.kind === "missed" ? t("puzzles.story_missed", { move: label(p.played_san || "?") })
+    const story = p.kind === "endgame"
+      ? t("puzzles.eg_story", { move: label(p.played_san || "?"), from: t("eg.results." + p.tb.goal), to: t("eg.results." + p.tb.after) })
+      : p.kind === "missed" ? t("puzzles.story_missed", { move: label(p.played_san || "?") })
       : p.kind === "instead" ? t("puzzles.story_instead", { move: label(p.played_san || "?") })
       : t("puzzles.story_punish", { move: p.blunder_san || "?" });
     out.push(el("p", "pz-note", story));
   }
   out.push(makeStepper(), el("p", "pz-note", scheduleText(a.after)), el("p", "pz-meta", metaLine(p)));
-  if (p.link) out.push(el("p", null, el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(p.link) }, t("puzzles.chesscom"))));
+  if (p.link) out.push(el("p", null, el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(p.link) },
+    t(p.kind === "lichess" ? "puzzles.lichess_link" : "puzzles.chesscom"))));
   out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => { loadNext(); draw(); window.scrollTo(0, 0); } }, t("puzzles.next"))));
   return out;
+}
+
+// Trainer step 6: the mistake this position was picked for: how often Gojo bot thinks you'd play it, and what
+// Stockfish's answer does (the review's "Why" sentences), then how you get here.
+function foresightBox(p, a) {
+  const label = `${p.move_number}${p.color === "white" ? "." : "..."} ${p.why.move}`;
+  const box = el("div", "pz-foresight");
+  box.append(el("p", null, el("b", null, t(a.uci === p.mistake ? "puzzles.fs_same" : "puzzles.fs_title")), " ",
+    t("puzzles.fs_likely", { move: label, p: pct(p.prob) }), " ", helpButton("foresight")));
+  for (const line of whyText(p.why, ctx.data.motif_labels || {}, { drop: "puzzles.fs_drop", best: false })) box.append(el("p", null, line));
+  if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
+  return box;
 }
 
 function explainBox(e) {
@@ -456,11 +566,13 @@ function makeStepper() {
   return el("div", "pz-stepper", nav, list);
 }
 
+// When the puzzle comes back, as FSRS set it.
 function scheduleText(after) {
-  if (after.s === "done") return t("puzzles.done_first");
-  if (after.s === "learned") return t("puzzles.learned");
-  const days = Math.round((new Date(after.due + "T00:00:00") - new Date(day() + "T00:00:00")) / 86400000);
-  return days === 1 ? t("puzzles.tomorrow") : t("puzzles.in_days", { n: days });
+  const days = Math.max(1, Math.round((new Date(after.due + "T00:00:00") - new Date(day() + "T00:00:00")) / 86400000));
+  const when = days === 1 ? t("puzzles.tomorrow") : t("puzzles.in_days", { n: days });
+  if (after.learned) return t("puzzles.learned", { when });
+  if (after.fresh && after.first) return t("puzzles.done_first", { when });
+  return when;
 }
 
 function doneCard() {
@@ -468,7 +580,7 @@ function doneCard() {
   const waiting = trainer.waiting();
   const out = [el("div", "pz-done-big", plan.unseen.length || waiting.length ? t("today.all_done") : t("puzzles.all_solved"))];
   out.push(el("p", "pz-note", waiting.length
-    ? t("today.all_done_sub", { when: waiting[0] === day(1) ? "tomorrow" : fmtDate(waiting[0]) }) : t("today.no_reviews")));
+    ? t("today.all_done_sub", { when: waiting[0] === day(1) ? t("today.tomorrow") : fmtDate(waiting[0]) }) : t("today.no_reviews")));
   if (plan.unseen.length) {
     out.push(el("p", "pz-note", t("puzzles.waiting", { n: n(plan.unseen.length), per_day: n(set.new_per_day) })));
     out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => { trainer.moreToday(); loadNext(); draw(); } },

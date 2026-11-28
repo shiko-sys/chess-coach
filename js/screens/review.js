@@ -1,13 +1,20 @@
 // Review: your games and what they say. My games (every game, move by move, with its verdicts and Stockfish's move),
 // Mistakes, Openings, Best moves and Habits (the old report's sections, the same numbers, js/report.js).
+// Trainer step 7: "Review my last game" (this month's games, Stockfish on the new ones, then the newest game at its first
+// key moment), the key moments of a game, "Try again" at a mistake and "Why is this a mistake?" (app/review_tools.py).
 
 import * as api from "../api.js";
-import { el, fmtDate, fmtTime, helpButton, n, seg, svgEl } from "../dom.js";
-import { t } from "../i18n.js";
+import { el, fmtDate, fmtTime, helpButton, n, openingNode, seg, svgEl, toast } from "../dom.js";
+import { has, t } from "../i18n.js";
+import { whyText } from "../why.js";
+import * as AO from "./after_opening.js";
 import { Board } from "../board.js";
 import { scopeOf, scopeSwitch, showSections } from "../sections.js";
 
-const SUBS = api.PHONE ? ["mistakes", "openings", "best", "habits"] : ["games", "mistakes", "openings", "best", "habits"];
+// How a game ended ("timeout"), in the app's language; chess.com's own word when there is no text for it.
+const endWord = (end) => (!end ? "" : has("review.ends." + end) ? t("review.ends." + end) : end);
+
+const SUBS = api.PHONE ? ["mistakes", "openings", "after", "best", "habits"] : ["games", "mistakes", "openings", "after", "best", "habits"];
 const SECTIONS = {
   mistakes: [["mistakes"], ["renderAccuracy", "renderPhases", "renderClock", "renderMotifs"]],
   openings: [["openings"], ["renderOpenings", "renderDrops"]],
@@ -23,6 +30,7 @@ let open = null;   // the game in the viewer
 let at = 0;        // how many of its moves are on the board
 
 export function leave() {
+  AO.leave();
   if (board) board.destroy();
   board = null;
   if (keyHandler) document.removeEventListener("keydown", keyHandler);
@@ -49,6 +57,7 @@ export async function render(main, context, sub) {
     right.append(scopeSwitch(ctx, () => { list.games = []; open = null; drawGames(content); }));
     return drawGames(content);
   }
+  if (page === "after") return AO.draw(content, ctx);  // trainer step 9: its own data, no time-class switch
   right.append(scopeSwitch(ctx, () => drawSections(content, page)));
   await drawSections(content, page);
 }
@@ -70,7 +79,10 @@ async function drawGames(box) {
   const tableBox = el("div", "table-wrap");
   const more = el("button", { class: "btn", type: "button" }, t("review.more"));
   const count = el("span", "note");
-  box.replaceChildren(el("div", "card", el("div", "games-head", results, count), tableBox, el("div", "pz-actions", more)));
+  const last = api.PHONE ? null : el("button", { class: "btn primary small", type: "button", onclick: () => reviewLast(box, last) },
+    t("review.last.button"));
+  box.replaceChildren(el("div", "card", el("div", "games-head", results, last ? el("span", null, last, " ", helpButton("review_last")) : null, count),
+    tableBox, el("div", "pz-actions", more)));
   async function load() {
     more.disabled = true;
     const params = new URLSearchParams({ offset: list.games.length, limit: 50 });
@@ -87,11 +99,11 @@ async function drawGames(box) {
         el("td", null, fmtDate(g.when, { day: "numeric", month: "short" }), el("span", "muted", " " + fmtTime(g.when))),
         el("td", null, g.opponent, el("span", "muted", ` (${n(g.opp_rating)})`)),
         el("td", null, el("span", "chip " + (g.result === "win" ? "good" : g.result === "loss" ? "bad" : ""), t("review.result_word." + g.result)),
-          el("span", "muted", " " + (g.end || ""))),
+          el("span", "muted", " " + endWord(g.end))),
         el("td", "r", g.accuracy != null ? g.accuracy.toFixed(1) : el("span", "muted", t("review.not_checked"))),
         el("td", "r", g.blunders != null ? el("span", g.blunders ? "bad-text" : "", n(g.blunders)) : "–"),
         el("td", "r", (g.brilliant ? "‼ " + g.brilliant + "  " : "") + (g.great ? "! " + g.great : "") || "–"),
-        el("td", null, g.opening || "–"));
+        el("td", null, openingNode(g.opening)));
       tr.addEventListener("click", () => { open = { id: g.id }; drawGames(box); });
       return tr;
     });
@@ -105,6 +117,42 @@ async function drawGames(box) {
   }
   more.addEventListener("click", load);
   if (list.games.length) drawTable(); else await load();
+}
+
+// Review my last game: the quick update (app/jobs.py), then the newest game at its first key moment.
+async function reviewLast(box, button) {
+  button.disabled = true;
+  try {
+    const answer = await api.post("/api/update", { quick: true });
+    ctx.state.update = answer.update;
+    toast(t("review.last.started"));
+    ctx.pollSoon();
+    const done = await new Promise((resolve) => {
+      const listener = (state) => {
+        const u = state.update || {};
+        if (!u.running) { ctx.onStatus.delete(listener); resolve(u); }
+      };
+      ctx.onStatus.add(listener);
+    });
+    if (done.state === "failed") throw new Error(done.error || "failed");
+    const newest = await api.get("/api/games?limit=1");
+    list.games = [];
+    if (newest.games.length) {
+      open = { id: newest.games[0].id, jump: true };
+      at = 0;
+      if (box.isConnected) drawGames(box);
+    }
+  } catch (error) {
+    toast(error.status === 409 ? t("update.busy") : t("review.last.failed", { error: error.message }), true);
+  }
+  button.disabled = false;
+}
+
+// The key moments: my biggest drops in winning chances (blunders and mistakes), at most KEY_MOMENTS, in game order.
+const KEY_MOMENTS = 4;
+function keyMoments(moves) {
+  return moves.map((m, k) => ({ m, k })).filter(({ m }) => m.me && ["blunder", "mistake"].includes(m.verdict) && m.before != null)
+    .sort((a, b) => (b.m.before - b.m.after) - (a.m.before - a.m.after)).slice(0, KEY_MOMENTS).sort((a, b) => a.k - b.k);
 }
 
 // ---------------------------------------------------------------- My games: one game, move by move
@@ -124,19 +172,28 @@ async function drawGame(box) {
   const info = el("div", "game-info");
   const movesBox = el("div", "game-moves");
   const chart = el("div", "game-chart");
+  const moments = el("div", "key-moments");
+  const tools = el("div", "review-tools");   // Try again / Why, under a mistake of mine
+  let trying = null;                          // the mistake being tried again: { k, legal }
   const resultWord = t("review.result_word." + g.result);
   box.replaceChildren(
     el("div", "game-top", el("button", { class: "btn small ghost", type: "button", onclick: () => { open = null; at = 0; drawGames(box); } }, t("review.back")),
       el("div", null, el("h2", null, t("review.vs", { opponent: g.opponent, rating: n(g.opp_rating) })),
-        el("p", "sub", t("review.you_played", { color: g.color === "white" ? "White" : "Black", tc: cap(g.time_class), control: g.control || "",
+        el("p", "sub", t("review.you_played", { color: t("puzzles." + (g.color === "white" ? "white" : "black")), tc: cap(g.time_class), control: g.control || "",
           when: `${fmtDate(g.when)} ${fmtTime(g.when)}` }))),
-      el("span", "chip " + (g.result === "win" ? "good" : g.result === "loss" ? "bad" : ""), t("review.ended", { result: resultWord, end: g.end })),
+      el("span", "chip " + (g.result === "win" ? "good" : g.result === "loss" ? "bad" : ""), t("review.ended", { result: resultWord, end: endWord(g.end) })),
       el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(g.url) }, t("review.open"))),
-    el("div", "game-layout", boardBox, el("div", "card game-panel", chart, info, movesBox, navButtons())));
+    el("div", "game-layout", boardBox, el("div", "card game-panel", chart, moments, info, tools, movesBox, navButtons())));
   board = new Board(boardBox, { flip: g.color === "black" });
   if (!g.analyzed) info.append(el("p", "note", t("review.no_analysis")));
   drawChart(chart);
   drawMoves(movesBox);
+  drawMoments();
+  if (open.jump) {  // Review my last game: start at its first key moment
+    open.jump = false;
+    const first = keyMoments(g.moves)[0];
+    if (first) at = first.k + 1;
+  }
   show(false);
   keyHandler = (event) => {
     if (event.target.closest && event.target.closest("input, select, textarea")) return;
@@ -157,6 +214,8 @@ async function drawGame(box) {
     if (i >= 0) step(i + 1);
   }
   function step(next) {
+    trying = null;
+    board.disable();
     const target = Math.max(0, Math.min(g.moves.length, next));
     const forward = target === at + 1;
     at = target;
@@ -187,9 +246,61 @@ async function drawGame(box) {
       if (m.best_san && v && ["blunder", "mistake", "inaccuracy"].includes(m.verdict)) info.append(el("p", "game-best", t("review.best_was", { move: m.best_san })));
     }
     info.append(el("p", "note", t("review.move_of", { n: at, total: g.moves.length })));
+    drawTools();
     movesBox.querySelectorAll(".mv").forEach((node) => node.classList.toggle("on", Number(node.dataset.at) === at));
     const current = movesBox.querySelector(".mv.on");
     if (current) current.scrollIntoView({ block: "nearest" });
+  }
+  function drawMoments() {
+    if (!g.analyzed) return;
+    const list2 = keyMoments(g.moves);
+    const mine = (m, x) => Math.round(m.me ? x : 100 - x) + "%";
+    moments.replaceChildren(el("div", "lbl", t("review.key.title"), " ", helpButton("key_moments")),
+      list2.length ? el("div", "chips", ...list2.map(({ m, k }) => el("button", { type: "button", class: "chip " + VERDICT_CLASS[m.verdict],
+        onclick: () => step(k + 1) }, `${Math.ceil((k + 1) / 2)}${(k + 1) % 2 ? "." : "..."} ${m.san}${VERDICT_MARK[m.verdict]} ${mine(m, m.before)} → ${mine(m, m.after)}`)))
+        : el("p", "note", t("review.key.none")));
+  }
+  function drawTools() {  // under one of my mistakes: Try again and Why
+    tools.replaceChildren();
+    const k = at - 1, m = g.moves[k];
+    if (!m || !m.me || !["blunder", "mistake"].includes(m.verdict) || api.PHONE) return;
+    const why = el("div", "why-box");
+    const tryButton = el("button", { class: "btn small", type: "button", onclick: () => startTry(k) }, t("review.try.button"));
+    const whyButton = el("button", { class: "btn small", type: "button", onclick: async () => {
+      whyButton.disabled = true;
+      why.replaceChildren(el("p", "note", t("review.why.loading")));
+      try {
+        const facts = await api.get(`/api/why?id=${g.id}&ply=${m.ply}`);
+        why.replaceChildren(...whyText(facts, ctx.data.motif_labels || {}).map((line) => el("p", null, line)));
+      } catch (error) {
+        why.replaceChildren(el("p", "note", error.message));
+      }
+    } }, t("review.why.button"));
+    tools.append(el("div", "pz-actions", tryButton, helpButton("try_again"), whyButton, helpButton("why")), why);
+  }
+  async function startTry(k) {
+    const m = g.moves[k];
+    const pos = await api.get(`/api/try?id=${g.id}&ply=${m.ply}`);
+    trying = { k };
+    board.set({ fen: pos.board, last: k >= 1 ? g.moves[k - 1].uci : null });  // no arrows: no spoiler
+    const say = el("p", "note", t("review.try.prompt", { played: m.san }));
+    tools.replaceChildren(say);
+    board.enable(pos.legal.map(([u]) => u), async (uci) => {
+      board.disable();
+      say.textContent = t("review.try.thinking");
+      try {
+        const v = await api.post("/api/judge", { id: g.id, ply: m.ply, uci });
+        if (!trying || trying.k !== k) return;
+        const loss = n(Math.round(v.loss));
+        const key = v.same ? "same" : v.good ? "good" : v.better ? "better" : "worse";
+        say.replaceChildren(el("span", "pz-verdict " + (v.good ? "good" : "bad"), t("review.try." + key, { move: v.san, loss })));
+        tools.append(el("div", "pz-actions",
+          el("button", { class: "btn small", type: "button", onclick: () => startTry(k) }, t("review.try.again")),
+          el("button", { class: "btn small", type: "button", onclick: () => step(k + 1) }, t("review.try.answer"))));
+      } catch (error) {
+        say.textContent = error.message;
+      }
+    });
   }
   function drawMoves(container) {
     const rows = [];
@@ -210,7 +321,7 @@ async function drawGame(box) {
     const points = g.moves.map((m) => (m.after == null ? null : (m.me ? m.after : 100 - m.after)));
     if (!points.some((p) => p != null)) return;
     const w = 300, h = 60, dx = w / Math.max(1, points.length);
-    const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "chance", preserveAspectRatio: "none", role: "img", "aria-label": "Your chance to win, move by move" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "chance", preserveAspectRatio: "none", role: "img", "aria-label": t("review.chart") });
     let d = `M 0 ${h / 2}`;
     points.forEach((p, i) => { if (p != null) d += ` L ${(i + 1) * dx} ${h - (p / 100) * h}`; });
     svg.append(svgEl("rect", { x: 0, y: 0, width: w, height: h / 2, class: "chance-top" }));

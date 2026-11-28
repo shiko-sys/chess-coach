@@ -1,15 +1,16 @@
 // Progress: are you getting better? Ratings (results and rating over time), Trends (your big mistakes and the other
 // tracked numbers week by week against your coach's goals), Coach's notes (the monthly notes and this week's note),
-// and Puzzles (your progress by theme and week).
+// and Puzzles (your progress by theme and week, and the play-out trainer's week by week on the laptop).
 
 import * as api from "../api.js";
 import { el, fmtDate, helpButton, n, pct } from "../dom.js";
 import { t } from "../i18n.js";
 import { notesOf } from "../coach.js";
-import { addDays, monday, day, Trainer } from "../puzzles.js";
+import { Trainer, addDays, day, isLearned, monday } from "../puzzles.js";
+import * as PO from "../playout.js";
 import { loadCharts, scopeOf, scopeSwitch, showSections } from "../sections.js";
 
-const SUBS = ["ratings", "trends", "coach", "puzzles"];
+const SUBS = ["ratings", "trends", "compare", "coach", "puzzles"];
 let ctx = null;
 let charts = [];
 
@@ -35,6 +36,7 @@ export async function render(main, context, sub) {
     content);
   ctx.redraw = () => { main.replaceChildren(); render(main, ctx, page); };
   if (page === "puzzles") return drawPuzzles(content);
+  if (page === "compare") return drawCompare(content);
   if (page === "trends") {
     right.append(scopeSwitch(ctx, () => drawTrends(content)));
     return drawTrends(content);
@@ -46,6 +48,53 @@ export async function render(main, context, sub) {
 async function drawPage(box, page) {
   if (page === "ratings") await showSections(box, ctx, ["overview"], ["renderOverview", "renderRatings"]);
   else await showSections(box, ctx, ["coach"], ["renderCoach"]);
+}
+
+// ---------------------------------------------------------------- Me vs others (trainer step 8)
+// One number of the comparison as text: per 100 moves, a share, or accuracy points.
+function cmpValue(unit, value) {
+  if (value == null) return "–";
+  return unit === "pct" ? value + "%" : String(value);
+}
+
+function cmpHelp(key, rules) {
+  const k = ["opening", "middlegame", "endgame"].includes(key) ? "cmp_blunders" : "cmp_" + key;
+  return helpButton(k, { low: rules.open[0], high: rules.open[1], win: rules.winning, s: rules.time_trouble });
+}
+
+function drawCompare(box) {
+  const c = ctx.data.compare;
+  if (!c || !Object.keys(c.by_class || {}).length) {
+    box.replaceChildren(el("div", "card empty-state", el("h2", null, t("compare.none_title")), el("p", null, t("compare.none"))));
+    return;
+  }
+  const out = [el("p", "note", t("compare.intro", { days: c.rules.days }))];
+  const gapsCard = el("article", "card", el("div", "card-head", el("h2", null, t("compare.gaps")), helpButton("compare")));
+  if (c.gaps.length) {
+    const list = el("ol", "cmp-gaps");
+    for (const g of c.gaps) {
+      const unit = g.unit === "per100" ? " " + t("compare.units.per100") : "";
+      list.append(el("li", null, t("compare.gap_line", { metric: t("compare.metrics." + g.key), tc: t("scopes." + g.tc), me: cmpValue(g.unit, g.me) + unit,
+        who: t("compare.who." + g.against).toLowerCase(), them: cmpValue(g.unit, g[g.against]) + unit })));
+    }
+    gapsCard.append(list);
+  } else gapsCard.append(el("p", "fine", t("compare.no_gap")));
+  out.push(gapsCard);
+  for (const [tc, part] of Object.entries(c.by_class)) {
+    const mark = (side) => {
+      if (!side || side.z == null || Math.abs(side.z) < c.rules.min_z) return null;
+      return el("span", "chip " + (side.z > 0 ? "bad" : "good"), t(side.z > 0 ? "compare.worse" : "compare.better"));
+    };
+    const cell = (m, side) => el("td", "r", cmpValue(m.unit, side ? side.value : null), " ", mark(side));
+    const head = el("tr", null, el("th", null, t("compare.cols.metric")), el("th", "r", t("compare.cols.me")),
+      el("th", "r", t("compare.cols.level", { r: n(part.ratings.level) })), el("th", "r", t("compare.cols.target", { r: n(part.ratings.target) })));
+    const rows = part.metrics.map((m) => el("tr", null,
+      el("td", null, t("compare.metrics." + m.key), m.unit === "per100" ? el("small", null, " " + t("compare.units.per100")) : null, " ", cmpHelp(m.key, c.rules)),
+      el("td", "r", el("b", null, cmpValue(m.unit, m.me.value))), cell(m, m.level), cell(m, m.target)));
+    out.push(el("article", "card", el("h2", null, t("scopes." + tc)), el("div", "table-wrap", el("table", "data", el("thead", null, head), el("tbody", null, ...rows))),
+      el("p", "fine", t("compare.sample", { me: n(part.games.me), level: n(part.games.level), target: n(part.games.target) }))));
+  }
+  box.replaceChildren(...out);
 }
 
 // ---------------------------------------------------------------- Trends
@@ -111,31 +160,33 @@ function trendChart(weeks, valueOf, goal, title, helpKey, format, better, isSmal
 // ---------------------------------------------------------------- Puzzles
 async function drawPuzzles(box) {
   const trainer = await new Trainer(ctx.data).load();
+  const playouts = await playoutCard();
   const labels = ctx.data.motif_labels || {};
   const st = (p) => trainer.st(p);
   const tried = trainer.items.filter(st);
   if (!tried.length) {
-    box.replaceChildren(el("div", "card empty-state", el("p", null, t("progress.pz_none"))));
+    box.replaceChildren(el("div", "card empty-state", el("p", null, t("progress.pz_none"))), playouts || "");
     return;
   }
   const groups = new Map();
-  const theme = (p) => p.motif || "untyped";
+  const theme = (p) => (["lichess", "foresight", "endgame"].includes(p.kind) ? p.kind : p.motif || "untyped");
   for (const p of trainer.items) {
     const g = groups.get(theme(p)) || { set: 0, tried: 0, first: 0, learning: 0, learned: 0 };
     const s = st(p);
     g.set += 1;
     if (s) {
       g.tried += 1;
-      g.first += s.s === "done";
-      g.learning += typeof s.s === "number";
-      g.learned += s.s === "learned";
+      g.first += s.first === 1;
+      g.learning += !isLearned(s);
+      g.learned += isLearned(s);
     }
     groups.set(theme(p), g);
   }
   const total = { set: 0, tried: 0, first: 0, learning: 0, learned: 0 };
   for (const g of groups.values()) for (const k in total) total[k] += g[k];
   const first = (g) => (g.tried ? `${t("progress.of", { a: n(g.first), b: n(g.tried) })} · ${pct(g.first / g.tried)}` : "–");
-  const name = (key) => (key === "untyped" ? t("progress.untyped") : labels[key] || key) + (key === trainer.set.top_motif ? t("progress.top") : "");
+  const name = (key) => (key === "untyped" ? t("progress.untyped") : key === "lichess" ? t("progress.lichess_row")
+    : key === "foresight" ? t("progress.foresight_row") : key === "endgame" ? t("progress.endgame_row") : labels[key] || key) + (key === trainer.set.top_motif ? t("progress.top") : "");
   const rows = [...groups.entries()].sort((a, b) => b[1].set - a[1].set || b[1].tried - a[1].tried)
     .map(([key, g]) => el("tr", null, el("td", null, name(key)), el("td", "r", first(g)), el("td", "r", n(g.learning)), el("td", "r", n(g.learned)), el("td", "r", n(g.set))));
   rows.push(el("tr", "total", el("td", null, t("progress.all_themes")), el("td", "r", first(total)), el("td", "r", n(total.learning)),
@@ -156,9 +207,30 @@ async function drawPuzzles(box) {
   }
   const byWeek = el("table", "data", el("thead", null, el("tr", null, th("week"), th("tried", true), th("right", true))), el("tbody", null, ...weekRows));
   const since = log.length ? log.reduce((a, e) => (e.d < a ? e.d : a), log[0].d) : null;
+  const rating = trainer.state.rating;
+  const ratingCard = el("section", "card", el("h2", null, t("progress.pz_rating"), " ", helpButton("pz_rating")),
+    rating ? el("p", "big-num", n(Math.round(rating.r)), el("small", null, ` ± ${n(Math.round(rating.rd))} · ${t("progress.pz_rating_count", { n: n(rating.n || 0) })}`))
+      : el("p", "note", t("progress.pz_rating_none")));
   box.replaceChildren(
+    ratingCard,
     el("section", "card", el("h2", null, t("progress.pz_by_theme")), el("div", "table-wrap", byTheme)),
     el("section", "card", el("h2", null, t("progress.pz_weeks")), el("div", "table-wrap", byWeek),
-      el("p", "note", (since ? t("progress.log_since", { date: fmtDate(since) }) + " " : "") + t("progress.pz_note"))));
+      el("p", "note", (since ? t("progress.log_since", { date: fmtDate(since) }) + " " : "") + t("progress.pz_note"))),
+    playouts || "");
+}
+
+// The play-out trainer (trainer step 5), week by week: positions finished / saved of the tries that counted.
+async function playoutCard() {
+  if (api.PHONE || !ctx.data.playout) return null;
+  const state = await PO.loadState();
+  if (!(state.log || []).length) return null;
+  const cell = (c) => (c.tried ? `${n(c.ok)}/${n(c.tried)} · ${pct(c.ok / c.tried)}` : "–");
+  const short = { day: "numeric", month: "short" };
+  const rows = PO.weeks(state).map((w) => el("tr", null,
+    el("td", null, `${fmtDate(w.start, short)} – ${fmtDate(addDays(w.start, 6), short)}`), ...PO.KINDS.map((k) => el("td", "r", cell(w[k])))));
+  const table = el("table", "data", el("thead", null, el("tr", null, el("th", null, t("progress.cols.week")),
+    ...PO.KINDS.map((k) => el("th", "r", t("progress.cols." + k))))), el("tbody", null, ...rows));
+  return el("section", "card", el("h2", null, t("progress.po_weeks"), " ", helpButton("po_weeks")), el("div", "table-wrap", table),
+    el("p", "note", t("progress.po_note")));
 }
 

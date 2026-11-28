@@ -8,6 +8,7 @@
 //   b.disable()
 
 import { el, svgEl } from "./dom.js";
+import { t } from "./i18n.js";
 import { animMs, look, onLookChange, pieceUrl } from "./look.js";
 import { play as playSound } from "./sound.js";
 
@@ -107,7 +108,7 @@ export class Board {
     const pos = placementOf(fen);
     const showCoords = this.coords ?? look().coords;
     const svg = svgEl("svg", { viewBox: "0 0 800 800", class: "board" + (this.legal ? " can-move" : ""), role: "img",
-      "aria-label": `Chess board, ${this.flip ? "Black" : "White"} at the bottom` });
+      "aria-label": t("board.label", { color: t("puzzles." + (this.flip ? "black" : "white")) }) });
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
       svg.append(svgEl("rect", { x: f * SQ, y: r * SQ, width: SQ, height: SQ, class: (r + f) % 2 ? "sq-d" : "sq-l" }));
     }
@@ -263,7 +264,7 @@ export class Board {
     for (const letter of "qrbn") {
       const uci = moves.find((u) => u[4] === letter);
       if (!uci) continue;
-      const b = el("button", { type: "button", "aria-label": { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" }[letter] },
+      const b = el("button", { type: "button", "aria-label": t("board.promote." + letter) },
         el("img", { src: pieceUrl((white ? "w" : "b") + letter.toUpperCase()), alt: "" }));
       b.addEventListener("click", () => this.finish(uci, false));
       row.append(b);

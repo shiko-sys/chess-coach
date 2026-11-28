@@ -3,13 +3,13 @@
 
 import * as api from "../api.js";
 import { ago, duration, el, fmtDate, helpButton, n, seg, toast, toggle } from "../dom.js";
-import { t } from "../i18n.js";
+import { LANGUAGES, t } from "../i18n.js";
 import { applyLook, ARROWS, BOARDS, HIGHLIGHTS, look, PIECE_SETS, pieceUrl } from "../look.js";
 import { Board } from "../board.js";
 import { play as playSound } from "../sound.js";
 import { updatePanel } from "../update.js";
 
-const PAGES = api.PHONE ? ["look", "licenses"] : ["look", "account", "analysis", "bot", "data", "phone", "language", "licenses"];
+const PAGES = api.PHONE ? ["look", "language", "licenses"] : ["look", "account", "analysis", "bot", "data", "phone", "language", "licenses"];
 const DEPTHS = [["fast", 100_000], ["normal", 200_000], ["deep", 500_000], ["max", 1_000_000]];
 // The first full check: about 7 hours for 7,965 games at 200,000 nodes with 4 copies (README, Engine analysis).
 const SECONDS_PER_GAME = (7 * 3600) / 7965;
@@ -248,7 +248,33 @@ function analysisPage(body) {
   });
   const nightlyLine = task && task.exists && task.next ? t("settings.analysis.nightly_next", { when: fmtDate(task.next, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) })
     : task && !task.exists ? t("settings.analysis.nightly_missing") : "";
+  // The time of the nightly update: every half hour from the evening to the early morning.
+  const current = (task && task.at) || "23:00";
+  const times = [];
+  for (let m = 17 * 60; m <= 29 * 60; m += 30) times.push(`${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+  if (!times.includes(current)) times.push(current);
+  const time = el("select", { class: "input", style: { width: "auto", padding: "4px 8px" }, "aria-label": t("settings.analysis.nightly_time") },
+    ...times.map((v) => el("option", { value: v, selected: v === current }, v)));
+  time.addEventListener("change", async () => {
+    time.disabled = true;
+    try {
+      const answer = await api.post("/api/nightly", { enabled: true, at: time.value });
+      ctx.state.nightly = answer.nightly;
+      toast(t("app.saved"));
+      analysisRedraw();
+    } catch (error) {
+      toast(error.message, true);
+      time.value = current;
+      time.disabled = false;
+    }
+  });
   const note = toggle(settings().weekly_note.enabled, (on) => save({ weekly_note: { enabled: on } }), { disabled: !ctx.state.ollama || null });
+  // The trainer's target (trainer step 2): a chess.com rapid rating, or automatic (your rapid rating + 300).
+  const aim = (settings().training || {}).target_rating ?? null;
+  const target = el("select", { class: "input", style: { width: "auto", padding: "4px 8px" }, "aria-label": t("settings.analysis.target") },
+    el("option", { value: "", selected: aim == null }, t("settings.analysis.target_auto")),
+    ...Array.from({ length: 37 }, (_, i) => 800 + i * 50).map((v) => el("option", { value: v, selected: v === aim }, v)));
+  target.addEventListener("change", () => save({ training: { target_rating: target.value ? Number(target.value) : null } }));
   body.append(el("div", "form",
     field(t("settings.analysis.games"), t("settings.analysis.games_hint"), "games",
       el("label", "radio", allRadio, el("span", null, t("settings.analysis.all"), el("small", null, n(games)))),
@@ -256,8 +282,10 @@ function analysisPage(body) {
     field(t("settings.analysis.depth"), t("settings.analysis.depth_hint"), "depth", depthSeg, estimate),
     field(t("settings.analysis.workers"), t("settings.analysis.workers_hint"), { key: "workers", vars: { cores } },
       el("div", "range-row", t("settings.analysis.cooler"), workers, t("settings.analysis.faster"), workersN)),
+    field(t("settings.analysis.target"), t("settings.analysis.target_hint"), "target", target),
     field(t("settings.analysis.nightly"), t("settings.analysis.nightly_hint"), "nightly",
-      el("div", "row", el("span", null, t("settings.analysis.nightly_on")), nightly),
+      el("div", "row", el("span", null, t("settings.analysis.nightly_on", { time: current })), nightly),
+      el("div", "row", el("span", null, t("settings.analysis.nightly_time")), time),
       nightlyLine ? el("p", "note", nightlyLine) : null,
       el("div", "row", el("span", null, t("settings.analysis.note"), " ", helpButton("note")), note),
       ctx.state.ollama ? null : el("p", "note", t("settings.analysis.note_missing")))));
@@ -360,9 +388,15 @@ function phonePage(body) {
 
 // ---------------------------------------------------------------- Language
 function languagePage(body) {
+  const current = settings().language || "en";
+  const select = el("select", { class: "input", "aria-label": t("settings.language.app") },
+    ...LANGUAGES.map(([code, name]) => el("option", { value: code, selected: code === current }, name)));
+  select.addEventListener("change", async () => {
+    await save({ language: select.value }, false);
+    location.reload();  // every screen again, in the new language (and direction)
+  });
   body.append(el("div", "form",
-    field(t("settings.language.app"), t("settings.language.app_hint"), null,
-      el("select", { class: "input" }, el("option", { value: "en", selected: true }, "English")),
+    field(t("settings.language.app"), t("settings.language.app_hint"), null, select,
       el("p", "note", t("settings.language.note")))));
 }
 

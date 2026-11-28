@@ -4,7 +4,7 @@
 
 import * as api from "./api.js";
 import { $, ago, duration, el, hidePop, n, toast } from "./dom.js";
-import { loadText, t } from "./i18n.js";
+import { loadText, t, T } from "./i18n.js";
 import { applyLook } from "./look.js";
 
 const ICONS = {
@@ -129,6 +129,8 @@ async function refreshState() {
 async function reloadData() {
   try {
     ctx.data = await api.data();
+    // The mistake types' names come with the numbers, in English: every screen shows them in the app's language.
+    ctx.data.motif_labels = Object.fromEntries(Object.entries(ctx.data.motif_labels || {}).map(([key, name]) => [key, T(name)]));
   } catch (error) {
     ctx.data = null;
   }
@@ -263,8 +265,8 @@ async function start() {
 async function boot() {
   api.init();
   try {
-    await loadText("en");
     ctx.state = await api.state();
+    await loadText(ctx.state.settings.language || "en");
     applyLook(ctx.state.settings.look);
     if (!api.PHONE && !ctx.state.settings.username) {
       welcome();
@@ -273,7 +275,7 @@ async function boot() {
     await start();
   } catch (error) {
     console.error(error);
-    $("#main").replaceChildren(el("div", "card", el("h2", null, "Chess Coach couldn't start"), el("p", null, error.message)));
+    $("#main").replaceChildren(el("div", "card", el("h2", null, t("app.start_failed")), el("p", null, error.message)));
   }
 }
 
