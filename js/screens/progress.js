@@ -9,8 +9,9 @@ import { notesOf } from "../coach.js";
 import { Trainer, addDays, day, isLearned, monday } from "../puzzles.js";
 import * as PO from "../playout.js";
 import { loadCharts, scopeOf, scopeSwitch, showSections } from "../sections.js";
+import { drawWrapped } from "../wrapped.js";
 
-const SUBS = ["ratings", "trends", "compare", "coach", "puzzles"];
+const SUBS = ["ratings", "trends", "compare", "coach", "puzzles", "wrapped"];
 let ctx = null;
 let charts = [];
 
@@ -30,13 +31,15 @@ export async function render(main, context, sub) {
   const page = SUBS.includes(sub) ? sub : "ratings";
   const right = el("div", "top-right");
   const content = el("div");
-  main.append(el("header", "top", el("div", null, el("p", "kicker", t("progress.kicker")), el("h1", null, t("progress.titles." + page))), right),
+  const vars = { year: (ctx.data.wrapped && ctx.data.wrapped.year) || new Date().getFullYear() };  // Wrapped's tab
+  main.append(el("header", "top", el("div", null, el("p", "kicker", t("progress.kicker")), el("h1", null, t("progress.titles." + page, vars))), right),
     el("nav", { class: "subnav", "aria-label": t("nav.progress") }, ...SUBS.map((id) =>
-      el("button", { type: "button", "aria-current": id === page ? "page" : null, onclick: () => ctx.go("progress", id) }, t("progress.tabs." + id)))),
+      el("button", { type: "button", "aria-current": id === page ? "page" : null, onclick: () => ctx.go("progress", id) }, t("progress.tabs." + id, vars)))),
     content);
   ctx.redraw = () => { main.replaceChildren(); render(main, ctx, page); };
   if (page === "puzzles") return drawPuzzles(content);
   if (page === "compare") return drawCompare(content);
+  if (page === "wrapped") return drawWrapped(content, ctx.data);
   if (page === "trends") {
     right.append(scopeSwitch(ctx, () => drawTrends(content)));
     return drawTrends(content);

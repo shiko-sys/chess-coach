@@ -484,6 +484,10 @@
     "tablebase": [
       "Tablebase",
       "The Syzygy tablebase knows the result of every position with 5 pieces or fewer when both sides play perfectly: win, draw or loss. Here it judges your moves and plays the other side perfectly (the longest defense)."
+    ],
+    "wrapped": [
+      "How the cards count",
+      "Every number comes from your games of the year in {tz} time. Hardest and best hour: the hour of the day with your lowest and highest score, among hours with {min}+ games. Nemesis: among the opponents you played {nm}+ times, the one who beat you most often (and more often than you beat him); without one, your rival: the opponent you played most. A lost position: Stockfish's eval of the final position is {cp} centipawns or worse for you. Best rating: the highest after chess.com's starting rating settled (each time class's first 50 rated games and 30 days are skipped)."
     ]
   },
   "today": {
@@ -1043,14 +1047,16 @@
       "trends": "Mistakes, week by week",
       "coach": "Your coach's notes",
       "puzzles": "Your puzzle progress",
-      "compare": "You and other players"
+      "compare": "You and other players",
+      "wrapped": "Your {year} in chess"
     },
     "tabs": {
       "ratings": "Ratings",
       "trends": "Trends",
       "coach": "Coach's notes",
       "puzzles": "Puzzles",
-      "compare": "Me vs others"
+      "compare": "Me vs others",
+      "wrapped": "Wrapped {year}"
     },
     "trends_intro": "Each point counts your last 4 weeks up to that week, so one bad day doesn't swing it. The dashed line is your coach's goal.",
     "chart_blunders": "Big mistakes per 100 moves after the opening",
@@ -1152,7 +1158,7 @@
   },
   "compare": {
     "none_title": "Not compared yet",
-    "none": "Double-click me_vs_others.bat (about 1.5 hours): Stockfish checks Lichess games of players at your level and at your target level the same way as yours, and this page compares you with them after the next update.",
+    "none": "Double-click me_vs_others.bat (about 4 hours): Stockfish checks Lichess games of players at your level and at your target level the same way as yours, and this page compares you with them after the next update.",
     "intro": "Your rated games of the last {days} days next to Lichess players at your level and at your target level, all checked with the same Stockfish settings. Blitz is compared with blitz and rapid with rapid (the Lichess sample has no bullet).",
     "gaps": "Your biggest gaps",
     "no_gap": "No clear gap yet: where you differ, it could still be chance.",
@@ -1267,5 +1273,54 @@
     "game_line": "{date} · against {opponent} · {tc}",
     "done_mark": "✓ done",
     "tries": "{n} tries"
+  },
+  "wrapped": {
+    "intro": "Your chess year so far ({from} – {to}). Every number comes from your own games.",
+    "none": "No games this year yet.",
+    "prev": "Previous card",
+    "next": "Next card",
+    "play": "Play",
+    "stop": "Stop",
+    "save_png": "Save the pictures",
+    "save_video": "Save the video",
+    "saving": "Saving…",
+    "saved": "Saved in your data folder, under wrapped.",
+    "open_folder": "Open the folder",
+    "recording": "Recording the video: {s} of {total} s",
+    "no_video": "This window can't record a video.",
+    "share_title": "My Chess Wrapped {year}",
+    "cards": {
+      "brand": "CHESS WRAPPED {year}",
+      "footer": "Chess Coach",
+      "intro_k": "Your {year} in chess",
+      "intro_unit": "games",
+      "intro_sub": "{hours} hours at the board, on {days} different days",
+      "intro_moves": "{moves} moves of your own",
+      "opening_k": "Your most played opening",
+      "opening_sub": "{games} games, {win} of them won",
+      "brilliant_k": "Your best Brilliant",
+      "brilliant_sub": "against {opponent}, {date}",
+      "brilliant_count": "{count} Brilliants this year",
+      "hour_k": "Your hardest hour",
+      "hour_sub": "You scored {score} in {games} games",
+      "hour_best": "Your best hour: {best_hour} ({best_score})",
+      "nemesis_k": "Your nemesis",
+      "rival_k": "Your rival",
+      "nemesis_sub": "{games} games: {wins} won, {draws} drawn, {losses} lost",
+      "rating_k": "Your rating journey",
+      "rating_legend": "first · best · now",
+      "streak_k": "Your longest win streak",
+      "streak_unit": "wins in a row",
+      "streak_day": "on {date}",
+      "streak_span": "{from} – {to}",
+      "time_k": "Never resign",
+      "time_sub": "of your {checked} wins on time came from a lost position",
+      "time_share": "That's {share} of them.",
+      "fun_k": "Fun finds",
+      "fun_day": "Busiest day: {day}, {day_games} games",
+      "fun_move": "Favorite first move: {san}, in {san_share} of your White games",
+      "outro_k": "See you in {next}",
+      "outro_sub": "{wins} wins · {draws} draws · {losses} losses"
+    }
   }
 }
