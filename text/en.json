@@ -475,7 +475,7 @@
     ],
     "ao_chosen": [
       "Chosen",
-      "How often 2200+ players (the Lichess Elite Database) played this move in this position. The same position reached by another move order counts too."
+      "How often the players named above the table (2200+ players of the Lichess Elite Database, or the Lichess players at your target level) played this move in this position. The same position reached by another move order counts too."
     ],
     "ao_sf": [
       "Stockfish",
@@ -488,6 +488,34 @@
     "wrapped": [
       "How the cards count",
       "Every number comes from your games of the year in {tz} time. Hardest and best hour: the hour of the day with your lowest and highest score, among hours with {min}+ games. Nemesis: among the opponents you played {nm}+ times, the one who beat you most often (and more often than you beat him); without one, your rival: the opponent you played most. A lost position: Stockfish's eval of the final position is {cp} centipawns or worse for you. Best rating: the highest after chess.com's starting rating settled (each time class's first 50 rated games and 30 days are skipped)."
+    ],
+    "ex_what": [
+      "Opening explorer",
+      "Every position of the first 20 moves of the Lichess games downloaded once (2200+ players from the Lichess Elite Database, and players at your level and at your target level) and of your own games, by position: the same position reached by another move order counts too. A position needs 2+ Lichess games to be listed. Free and offline."
+    ],
+    "ex_you": [
+      "You",
+      "How many of your games (the time class picked at the top) reached this position and went on with this move, and your score after it (a draw = half a win)."
+    ],
+    "ex_opp": [
+      "Your opponents",
+      "How often your opponents played this move when you reached this position (the time class picked at the top), and your score after it (a draw = half a win). These are the moves to prepare for."
+    ],
+    "ex_strong": [
+      "2200+",
+      "How often 2200+ players (Lichess Elite Database) chose this move here, as a share of their games in this position (the number of games in brackets). \"Not played\" = they reached this position 10+ times and never chose it."
+    ],
+    "ex_target": [
+      "{range}",
+      "The same for the Lichess players rated {range} (your target level: a sample of rated blitz and rapid games)."
+    ],
+    "rep": [
+      "Your repertoire",
+      "The move you play most in this position (recent games count more: a game counts half after 60 days), in the positions where you have 3+ games with this color. The card asks for it, or for the suggested move if you chose to switch."
+    ],
+    "rep_what": [
+      "My repertoire",
+      "The move you play most in each position you reach (recent games count more), followed as long as you have 3+ games there; your opponents' moves are all the ones you meet that often. A move is flagged when Stockfish says it costs 10+ points of your winning chances, or when 2200+ players play it too and clearly score better with another move (5+ points of score, z >= 2.58). The suggested move: the most played 2200+ move that Stockfish agrees with. Every position is a card in Today's puzzles (3 new a day, on the phone too); the ones you left in last week's games come first."
     ]
   },
   "today": {
@@ -533,7 +561,10 @@
     "po_sub": "Positions of your games, played to the end",
     "po_due": "To redo today",
     "po_new": "New",
-    "po_open": "Open the trainer"
+    "po_open": "Open the trainer",
+    "first_rep": "First up: your opening repertoire at move {move} (you reached it in {n} games).",
+    "rep_left": "In the last {days} days you left your opening repertoire in {games} of {checked} games, most often at move {move}.",
+    "rep_open": "Train your repertoire"
   },
   "metrics": {
     "converted": {
@@ -593,6 +624,10 @@
     "endgame": {
       "label": "Your endgame",
       "prompt": "5 pieces or fewer: your move here changed the result in your game. Find a move that keeps it."
+    },
+    "rep": {
+      "label": "Your repertoire",
+      "prompt": "A position of your opening repertoire: play the move you play here."
     }
   },
   "puzzles": {
@@ -657,7 +692,19 @@
     "rating_now": "Your puzzle rating: {r} ({change})",
     "eg_right": "{move} keeps the {result} (tablebase).",
     "eg_wrong": "{move} turns it into a {result} (tablebase).",
-    "eg_story": "In the game you played {move}: the tablebase says it turned a {from} into a {to}."
+    "eg_story": "In the game you played {move}: the tablebase says it turned a {from} into a {to}.",
+    "meta_rep": "Reached in {n} of your games{opening}",
+    "rep_right": "{move} is your repertoire move here.",
+    "rep_wrong": "{move} isn't your repertoire move: you play {right} here.",
+    "rep_title": "Your repertoire:",
+    "rep_main": "you play {move} here ({n} games, you score {score}).",
+    "rep_cost": "Stockfish: {move} costs {n} points of your winning chances; {fix} keeps them.",
+    "rep_score": "2200+ players score clearly better here with {fix} than with {move}.",
+    "rep_chose_keep": "You chose to keep {move} (Review > Openings > My repertoire).",
+    "rep_chose_fix": "You chose to play {move} instead, so the card asks for it now.",
+    "rep_decide": "Keep it or switch: Review > Openings > My repertoire.",
+    "rep_strong": "2200+ players here: {moves} ({n} games).",
+    "rep_left": "You left your repertoire here in {n} of your recent games."
   },
   "play": {
     "kicker": "Play",
@@ -1196,8 +1243,8 @@
   },
   "ao": {
     "none_title": "Nothing to quiz yet",
-    "none": "This needs the Lichess games (lichess_data.bat) and an update after them (the nightly one, or Update now): once a week it reads the 2200+ players' games, about 5 minutes.",
-    "intro": "Positions you reach at moves {from}-{to} of your most played openings, with what 2200+ players chose there and Stockfish's verdict. What would you play? Right = a move strong players chose that Stockfish doesn't punish.",
+    "none": "This needs the Lichess games (lichess_data.bat) and an update after them (the nightly one, or Update now). With the opening explorer (explorer_data.bat, one time, about 2 minutes) it reads them by position.",
+    "intro": "Positions you reach at moves {from}-{to} of your most played openings, with what strong players chose there (2200+ players; where they rarely go, Lichess players at your target level) and Stockfish's verdict. What would you play? Right = a move they chose that Stockfish doesn't punish.",
     "openings": "Your most played openings. White: {white}. Black: {black}.",
     "prompt": "What would you play here?",
     "meta": "You reached this in {n} of your games · {opening}",
@@ -1224,7 +1271,10 @@
     "path": "How you get here: {path}",
     "score": "{right} of {done} right so far",
     "next": "Next position",
-    "show": "Show the answer"
+    "show": "Show the answer",
+    "strong_chip": "The answers: what 2200+ players chose here ({n} games, Lichess Elite Database).",
+    "target_chip": "The answers: what Lichess players rated {range} chose here ({n} games); 2200+ players rarely reach it.",
+    "target_title": "What Lichess players rated {range} chose ({n} games)"
   },
   "eg": {
     "title": "Endgames",
@@ -1322,5 +1372,65 @@
       "outro_k": "See you in {next}",
       "outro_sub": "{wins} wins · {draws} draws · {losses} losses"
     }
+  },
+  "explorer": {
+    "title": "Opening explorer",
+    "sub": "Play through your openings: next to each of your moves, what 2200+ players play in that position. Click a move in the table or play it on the board; ← and → step back and forward.",
+    "white": "As White",
+    "black": "As Black",
+    "your_move": "Your move here",
+    "their_move": "Your opponent's move here",
+    "not_ready": "The strong players' moves need the explorer's index: double-click explorer_data.bat once (about 2 minutes).",
+    "cols": {
+      "move": "Move",
+      "you": "You",
+      "opp": "Your opponents",
+      "strong": "2200+",
+      "target": "Target level"
+    },
+    "never": "not played",
+    "not_theirs": "2200+ don't play it",
+    "play_it": "Play {san}",
+    "more": "Show {n} more moves",
+    "fewer": "Show fewer moves",
+    "games_mine": "You reached this position in {n} games",
+    "games_none": "You haven't reached this position (in these games)",
+    "games_strong": "2200+ players: {n} games",
+    "strong_none": "2200+ players: under 2 games",
+    "games_target": "Rated {range}: {n} games",
+    "nothing": "Nobody in these games played on from here.",
+    "too_deep": "The explorer covers the first 20 moves.",
+    "start": "Start",
+    "back": "Back",
+    "forward": "Forward",
+    "reset": "Back to the start"
+  },
+  "rep": {
+    "title": "My repertoire",
+    "sub": "The moves you play most in the positions you reach in 3+ games. Flagged: a move that costs 10+ points of your winning chances, or one 2200+ players clearly score worse with. Keep yours or switch: Today's cards train what you pick.",
+    "counts": "{n} positions, {flagged} flagged",
+    "left": "In the last {days} days you left your repertoire in {games} of {checked} games, most often at move {move}; those positions come back first in Today.",
+    "you_play": "You play {move} here ({n} games, you score {score}).",
+    "flag_cost": "costs {n} points",
+    "flag_score": "2200+ score better",
+    "suggest": "Suggested: {move}",
+    "no_strong": "2200+ players rarely reach this position.",
+    "keep": "Keep {move}",
+    "fix": "Play {move}",
+    "show": "Show in the explorer",
+    "none_flagged": "Nothing flagged with this color: Stockfish and the 2200+ players are fine with your moves.",
+    "all": "All {n} positions of your repertoire with this color",
+    "cols": {
+      "pos": "After",
+      "move": "Your move",
+      "games": "Games",
+      "score": "Score",
+      "strong": "2200+ play",
+      "verdict": "Verdict"
+    },
+    "ok": "fine",
+    "saved_keep": "Saved: you keep your move, and Today's card asks for it.",
+    "saved_fix": "Saved: Today's card asks for the new move.",
+    "cleared": "Choice cleared."
   }
 }

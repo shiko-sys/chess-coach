@@ -2,7 +2,7 @@
 // with today's tasks from the coach's weekly plan. "Start puzzles" opens the puzzle board (#today/puzzles).
 
 import * as api from "../api.js";
-import { ago, arText, el, fmtDate, helpButton, iso, n, pct, toast } from "../dom.js";
+import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, toast } from "../dom.js";
 import { locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { focusOf, todaysPlan } from "../coach.js";
@@ -15,6 +15,7 @@ import { whyText } from "../why.js";
 let ctx = null;
 let trainer = null;
 let trainerItems = null;
+let trainerChoices = null;  // the repertoire choices the trainer was made with (trainer step 20)
 let cur = null;          // the puzzle on the board (puzzles.startPuzzle)
 let board = null;
 let timer = null;
@@ -31,9 +32,10 @@ export function leave() {
 
 async function getTrainer() {
   const items = ctx.data && ctx.data.puzzles ? ctx.data.puzzles.items : null;
-  if (!trainer || trainerItems !== items) {
+  if (!trainer || trainerItems !== items || trainerChoices !== ctx.data.repertoire_choices) {
     trainer = await new Trainer(ctx.data).load();
     trainerItems = items;
+    trainerChoices = ctx.data.repertoire_choices;
     if (cur && !trainer.items.some((p) => p.id === cur.p.id)) cur = null;
   }
   return trainer;
@@ -198,12 +200,13 @@ async function fromPhone(payload) {
 }
 
 const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
-  foresight: "var(--warn)", endgame: "var(--good)" };
+  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)" };
 
 // The line under Today's puzzle card about the first puzzle: its game, or for a Lichess puzzle its rating and theme.
 function firstLine(next) {
   if (next.kind === "lichess") return t("today.first_lichess", { rating: n(next.rating), theme: t("lichess.groups." + next.group) });
   if (next.kind === "foresight") return next.games ? t("today.first_foresight", { n: n(next.games) }) : t("today.first_foresight_li", { n: n(next.lichess) });
+  if (next.kind === "rep") return t("today.first_rep", { n: n(next.games), move: next.move_number });
   const days = Math.round((new Date(day() + "T00:00:00") - new Date(next.date + "T00:00:00")) / 86400000);
   const when = days === 0 ? "today" : days === 1 ? "yesterday" : "on " + fmtDate(next.date, { day: "numeric", month: "short" });
   return t("today.first", { tc: next.time_class, when, opponent: next.opponent,
@@ -225,6 +228,12 @@ function gapCard(g) {
     el("span", "lbl", t("compare.who." + who)), el("span", "track", el("i", { style: { width: Math.max(2, (v / most) * 100) + "%" } })),
     el("b", null, cmpValue(g.unit, v))))));
   if (unit) card.append(el("p", "fine", t("compare.metrics." + g.key) + " " + unit));
+  const rep = ctx.data.repertoire;
+  if (g.key === "opening" && rep) {  // trainer step 20: the opening gap points to my repertoire
+    const gone = rep.left, most = Object.entries(gone.moves || {}).sort((a, b) => b[1] - a[1])[0];
+    if (gone.games) card.append(el("p", "why", t("today.rep_left", { games: n(gone.games), checked: n(gone.checked), days: gone.days, move: most ? most[0] : "?" })));
+    card.append(el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("review", "openings") }, t("today.rep_open")));
+  }
   card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "compare") }, t("compare.see_all")),
     el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
   return card;
@@ -431,6 +440,7 @@ function stepTo(at) {
 }
 
 function metaLine(p) {
+  if (p.kind === "rep") return t("puzzles.meta_rep", { n: n(p.games), opening: p.opening ? " · " + (openingAr(p.opening) || p.opening) : "" });
   if (p.kind === "lichess") return t("puzzles.meta_lichess", { rating: n(p.rating), theme: t("lichess.groups." + p.group) });
   if (p.kind === "foresight") {
     const opening = p.opening ? " · " + (openingAr(p.opening) || p.opening) : "";
@@ -486,6 +496,7 @@ function afterPanel() {
     verdict = [t("puzzles.right"), "good"];
     detail = c.step > 1 ? t("puzzles.found_all", { n: c.step })
       : p.kind === "foresight" ? t("puzzles.fs_right", { move: label(c.moves[0].san) })
+      : p.kind === "rep" ? t("puzzles.rep_right", { move: label(c.moves[0].san) })
       : p.kind === "endgame" ? t("puzzles.eg_right", { move: label(c.moves[0].san), result: t("eg.results." + p.tb.goal) })
       : p.right.length > 1 ? t("puzzles.one_of_two", { move: label(c.moves[0].san) }) : t("puzzles.best", { move: label(c.moves[0].san) });
   } else if (a.uci == null) {
@@ -500,6 +511,9 @@ function afterPanel() {
       ? t("puzzles.kept", { move: label(c.wrong.san), mine: pct(line[2] / 100), best: pct(lines[0][2] / 100) })
       : t("puzzles.worse", { move: label(c.wrong.san) })), " ", line ? helpButton("win_chance") : null);
   }
+  if (p.kind === "rep" && a.uci != null && !a.right) {  // not a mistake: just not the move of my repertoire
+    detail = t("puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
+  }
   out.push(el("p", "pz-verdict " + verdict[1], verdict[0]));
   if (detail) out.push(el("p", null, detail));
   if (p.motif && p.kind !== "foresight" && ctx.data.motif_labels && ctx.data.motif_labels[p.motif]) {
@@ -513,6 +527,7 @@ function afterPanel() {
       out.push(el("p", "pz-note", t("puzzles.rating_now", { r: n(now), change: (change > 0 ? "+" : "") + change }), " ", helpButton("pz_rating")));
     }
   } else if (p.kind === "foresight") out.push(foresightBox(p, a));
+  else if (p.kind === "rep") out.push(repBox(p));
   else if (p.explain) out.push(explainBox(p.explain));
   else {
     const story = p.kind === "endgame"
@@ -537,6 +552,28 @@ function foresightBox(p, a) {
   box.append(el("p", null, el("b", null, t(a.uci === p.mistake ? "puzzles.fs_same" : "puzzles.fs_title")), " ",
     t("puzzles.fs_likely", { move: label, p: pct(p.prob) }), " ", helpButton("foresight")));
   for (const line of whyText(p.why, ctx.data.motif_labels || {}, { drop: "puzzles.fs_drop", best: false })) box.append(el("p", null, line));
+  if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
+  return box;
+}
+
+// Trainer step 20: a position of my opening repertoire: my move there and my score, the verdict when it is flagged (and
+// my keep / fix choice), what 2200+ players play there, and how I get here.
+function repBox(p) {
+  const box = el("div", "pz-foresight");
+  const label = (san) => `${p.move_number}${p.color === "white" ? "." : "..."} ${san}`;
+  const [, san, games, score] = p.main;
+  box.append(el("p", null, el("b", null, t("puzzles.rep_title")), " ",
+    t("puzzles.rep_main", { move: label(san), n: n(games), score: pct(score) }), " ", helpButton("rep")));
+  if (p.flag && p.fix) {
+    box.append(el("p", null, p.flag === "cost" ? t("puzzles.rep_cost", { move: label(san), n: fixed(p.cost, 0), fix: label(p.fix[1]) })
+      : t("puzzles.rep_score", { move: label(san), fix: label(p.fix[1]) })));
+    box.append(el("p", "pz-meta", p.choice ? t("puzzles.rep_chose_" + p.choice, { move: label(p.choice === "fix" ? p.fix[1] : san) })
+      : t("puzzles.rep_decide")));
+  }
+  if (p.strong.length) {
+    box.append(el("p", null, t("puzzles.rep_strong", { moves: p.strong.map(([, s, , share]) => `${s} ${pct(share)}`).join(" · "), n: n(p.strong_games) })));
+  }
+  if (p.left) box.append(el("p", "pz-meta", t("puzzles.rep_left", { n: n(p.left) })));
   if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
   return box;
 }

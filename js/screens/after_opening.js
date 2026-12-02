@@ -58,6 +58,13 @@ function meta(p) {
   return el("p", "pz-meta", t("ao.meta", { n: n(p.games), opening: opening(p.opening) }));
 }
 
+// Whose moves these are (trainer step 19): the 2200+ players, or the Lichess players at my target level.
+function whose(p, kind) {
+  const win = ctx.data.after_opening.rules.target;
+  const range = win ? `${win[0]}-${win[1]}` : "";
+  return p.source === "target" ? t("ao.target_" + kind, { n: n(p.strong_games), range }) : t("ao.strong_" + kind, { n: n(p.strong_games) });
+}
+
 function before(p) {
   const color = t("puzzles." + p.color);
   return [
@@ -66,6 +73,7 @@ function before(p) {
     el("p", "pz-turn", t("puzzles.to_move", { color, move: p.move_number })),
     meta(p),
     p.moved ? el("p", "pz-note", t("ao.moved", { n: p.target_move })) : null,
+    el("p", "pz-note", whose(p, "chip")),
     el("div", "pz-actions", el("button", { class: "btn", type: "button", onclick: () => finish(null) }, t("ao.show"))),
   ].filter(Boolean);
 }
@@ -107,7 +115,7 @@ function after(p) {
   const rows = p.strong.map(([u, san, count, share, win, v]) => el("tr", u === a.uci ? "mine" : null,
     el("td", null, el("b", null, san)), el("td", "r", `${pct(share)} (${n(count)})`),
     el("td", "r", win == null ? "" : pct(win / 100) + " ", verdict(v))));
-  out.push(el("p", "pz-note", el("b", null, t("ao.strong_title", { n: n(p.strong_games) }))),
+  out.push(el("p", "pz-note", el("b", null, whose(p, "title"))),
     el("div", "table-wrap", el("table", "data", el("thead", null, head), el("tbody", null, ...rows))));
   if (p.mine.length) {
     const mine = p.mine.slice(0, 3).map(([, san, count, , v]) => t("ao.your_move", { san, n: n(count) }) + (v ? ` · ${t("ao.verdict." + v)}` : ""));

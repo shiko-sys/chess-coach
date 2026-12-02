@@ -140,12 +140,26 @@ export function apply(pos, uci) {
 
 // ---------------------------------------------------------------- the trainer: today's plan and the answers
 function emptyState() {
-  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, extra: 0, log: [], keep: {}, rating: null };
+  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, extra: 0, log: [], keep: {}, rating: null };
 }
 
 const isLichess = (id) => id.startsWith("lichess:");
 const isForesight = (id) => id.startsWith("foresight:");
 const isEndgame = (id) => id.endsWith(":endgame");
+const isRep = (id) => id.startsWith("rep:");
+
+// Trainer step 20: my keep / fix choices (repertoire.json, newer than the numbers) decide the move a repertoire card asks
+// for: "fix" = the suggested move, "keep" = my own.
+export function repCards(cards, choices) {
+  return cards.map((p) => {
+    const c = choices && choices[p.id];
+    if (!c || !c.choice) return p;
+    const move = c.choice === "fix" ? c.move : p.main[0];
+    if (!p.legal.some(([u]) => u === move) || p.right[0] === move) return { ...p, choice: c.choice };
+    return { ...p, choice: c.choice, right: [move], lines: [...p.lines].sort((a, b) => (a[0] !== move) - (b[0] !== move)),
+      reply: null, reply_san: null };
+  });
+}
 
 export class Trainer {
   constructor(data) {
@@ -153,15 +167,16 @@ export class Trainer {
     this.own = puzzles.items || [];
     this.foresight = puzzles.foresight || [];  // mistakes you haven't made yet (puzzles.foresight_items)
     this.endgame = puzzles.endgame || [];  // my endgames, judged by the tablebase (endgames.page_item)
+    this.rep = repCards(puzzles.repertoire || [], data && data.repertoire_choices);  // my opening repertoire (step 20)
     this.pool = puzzles.lichess || [];  // today's Lichess set (lichess.page_pool)
     this.set = Object.assign({ new_per_day: 10, lichess_per_day: 5, lichess_window: 150, margin: 5, days: 60, blunders: 150,
       keep_days: 183, open_win_chance: [20, 80], top_motif: null, top_share: 0.5, max_moves: 3, foresight_per_day: 3,
-      endgame_per_day: 2 },
+      endgame_per_day: 2, rep_per_day: 3 },
     puzzles.settings || {});
     this.laptop = (data && data.puzzle_progress) || null;  // on the phone: the laptop's progress at its last publish
     this.state = emptyState();
     this.lichess = this.pool.slice();
-    this.items = [...this.own, ...this.foresight, ...this.endgame, ...this.lichess];
+    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.lichess];
   }
 
   async load() {
@@ -197,22 +212,23 @@ export class Trainer {
     const today = day(), byId = new Map(this.items.map((p) => [p.id, p]));
     const firsts = (this.state.log || []).filter((e) => e.d === today && e.f);
     if (this.state.day !== today) Object.assign(this.state, { day: today, extra: 0 });
-    this.state.fresh = firsts.filter((e) => !isLichess(e.id) && !isForesight(e.id) && !isEndgame(e.id)).length;
+    this.state.fresh = firsts.filter((e) => !isLichess(e.id) && !isForesight(e.id) && !isEndgame(e.id) && !isRep(e.id)).length;
     this.state.freshLi = firsts.filter((e) => isLichess(e.id)).length;
     this.state.freshFs = firsts.filter((e) => isForesight(e.id)).length;
     this.state.freshEg = firsts.filter((e) => isEndgame(e.id)).length;
+    this.state.freshRp = firsts.filter((e) => isRep(e.id)).length;
     this.state.freshTop = this.set.top_motif ? firsts.filter((e) => (byId.get(e.id) || {}).motif === this.set.top_motif).length : 0;
   }
 
   // Your puzzles, then the Lichess ones: those you've tried are kept with your progress, so they can come back after
   // the day's Lichess set has changed.
   mergeItems() {
-    const ids = new Set([...this.own, ...this.foresight, ...this.endgame].map((p) => p.id));
+    const ids = new Set([...this.own, ...this.foresight, ...this.rep, ...this.endgame].map((p) => p.id));
     this.lichess = [];
     for (const p of [...Object.values(this.state.keep || {}), ...this.pool]) {
       if (!ids.has(p.id)) { ids.add(p.id); this.lichess.push(p); }
     }
-    this.items = [...this.own, ...this.foresight, ...this.endgame, ...this.lichess];
+    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.lichess];
   }
 
   save() {  // one save at a time, in order: two quick answers can't arrive the wrong way round
@@ -233,21 +249,27 @@ export class Trainer {
   // rating.
   plan() {
     const today = day();
-    if (this.state.day !== today) Object.assign(this.state, { day: today, fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, extra: 0 });
-    const due = this.items.filter((p) => { const s = this.st(p); return s && s.c && dueDay(s) <= today; })
+    if (this.state.day !== today) Object.assign(this.state, { day: today, fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, extra: 0 });
+    // a repertoire position I left in a game after my last answer there comes back today (trainer step 20)
+    const left = (p, s) => p.left_day && p.left_day > dayOf(new Date(s.c.last_review || 0));
+    const due = this.items.filter((p) => { const s = this.st(p); return s && s.c && (dueDay(s) <= today || left(p, s)); })
       .sort((a, b) => new Date(this.st(a).c.due) - new Date(this.st(b).c.due));
     const unseenOwn = this.own.filter((p) => !this.st(p)), unseenLi = this.lichess.filter((p) => !this.st(p));
     const unseenFs = this.foresight.filter((p) => !this.st(p) && !p.old);
     const unseenEg = this.endgame.filter((p) => !this.st(p));
+    const unseenRp = this.rep.filter((p) => !this.st(p));
+    const leftRp = unseenRp.filter((p) => p.left), otherRp = unseenRp.filter((p) => !p.left);
     const extra = this.state.extra || 0, limit = this.set.new_per_day + extra;
     const liLimit = this.set.lichess_per_day + Math.round(extra / 2);
     const fsLimit = this.set.foresight_per_day + Math.round(extra / 3);
     const egLimit = this.set.endgame_per_day + Math.round(extra / 5);
+    const rpLimit = this.set.rep_per_day + Math.round(extra / 3);
     const fresh = [...this.fresh(unseenOwn, limit, Math.max(0, limit - this.state.fresh), today),
       ...unseenFs.slice(0, Math.max(0, fsLimit - (this.state.freshFs || 0))),
+      ...[...leftRp, ...otherRp].slice(0, Math.max(0, rpLimit - (this.state.freshRp || 0))),  // the ones I just left first
       ...unseenEg.slice(0, Math.max(0, egLimit - (this.state.freshEg || 0))),
       ...this.near(unseenLi, Math.max(0, liLimit - (this.state.freshLi || 0)))];
-    return { due, unseen: [...unseenOwn, ...unseenFs, ...unseenEg, ...unseenLi], fresh };
+    return { due, unseen: [...unseenOwn, ...unseenFs, ...unseenRp, ...unseenEg, ...unseenLi], fresh };
   }
 
   fresh(unseen, limit, left, today) {
@@ -291,11 +313,12 @@ export class Trainer {
     const grade = !right ? R.Again : before && seconds != null && seconds < FAST_SECONDS ? R.Easy : R.Good;
     const card = fsrs().next(before ? asCard(before.c) : FSRS.createEmptyCard(now), now, grade).card;
     const after = { c: plainCard(card), first: before ? before.first : right ? 1 : 0, tries: ((before && before.tries) || 0) + 1 };
-    const lichess = p.kind === "lichess", foresight = p.kind === "foresight", endgame = p.kind === "endgame";
+    const lichess = p.kind === "lichess", foresight = p.kind === "foresight", endgame = p.kind === "endgame", rep = p.kind === "rep";
     if (!before && lichess) this.state.freshLi = (this.state.freshLi || 0) + 1;
     if (!before && foresight) this.state.freshFs = (this.state.freshFs || 0) + 1;
     if (!before && endgame) this.state.freshEg = (this.state.freshEg || 0) + 1;
-    if (!before && !lichess && !foresight && !endgame) {
+    if (!before && rep) this.state.freshRp = (this.state.freshRp || 0) + 1;
+    if (!before && !lichess && !foresight && !endgame && !rep) {
       this.state.fresh += 1;
       if (p.motif && p.motif === this.set.top_motif) this.state.freshTop = (this.state.freshTop || 0) + 1;
     }

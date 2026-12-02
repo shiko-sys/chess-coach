@@ -8,6 +8,8 @@ import { el, fmtDate, fmtTime, helpButton, n, openingNode, seg, svgEl, toast } f
 import { has, t } from "../i18n.js";
 import { whyText } from "../why.js";
 import * as AO from "./after_opening.js";
+import * as EX from "./explorer.js";
+import * as REP from "./repertoire.js";
 import { Board } from "../board.js";
 import { scopeOf, scopeSwitch, showSections } from "../sections.js";
 
@@ -31,6 +33,7 @@ let at = 0;        // how many of its moves are on the board
 
 export function leave() {
   AO.leave();
+  EX.leave();
   if (board) board.destroy();
   board = null;
   if (keyHandler) document.removeEventListener("keydown", keyHandler);
@@ -58,8 +61,16 @@ export async function render(main, context, sub) {
     return drawGames(content);
   }
   if (page === "after") return AO.draw(content, ctx);  // trainer step 9: its own data, no time-class switch
-  right.append(scopeSwitch(ctx, () => drawSections(content, page)));
-  await drawSections(content, page);
+  let sections = content;
+  if (page === "openings" && !api.PHONE) {  // trainer steps 19-20: the opening explorer and my repertoire (laptop only)
+    const explorer = el("div"), repertoire = el("div");
+    sections = el("div");
+    content.append(explorer, repertoire, sections);
+    EX.draw(explorer, ctx);
+    REP.draw(repertoire, ctx, EX.show);
+  }
+  right.append(scopeSwitch(ctx, () => { EX.refresh(); drawSections(sections, page); }));
+  await drawSections(sections, page);
 }
 
 async function drawSections(box, page) {

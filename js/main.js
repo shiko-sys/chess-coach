@@ -76,6 +76,17 @@ function readHash() {
   return { screen: LOADERS[screen] && (SECTIONS.includes(screen) || screen === "settings") ? screen : "today", sub };
 }
 
+// A new screen's cards come in with a short rise (app.css, main.enter); only right after a screen change, so a card
+// redrawn later (a progress bar, a puzzle's next position) doesn't move again.
+let entering = 0;
+function enter(main) {
+  main.classList.remove("enter");
+  void main.offsetWidth;
+  main.classList.add("enter");
+  clearTimeout(entering);
+  entering = setTimeout(() => main.classList.remove("enter"), 800);
+}
+
 export function go(screen, sub) {
   const hash = "#" + screen + (sub ? "/" + sub : "");
   if (location.hash !== hash) location.hash = hash;
@@ -102,6 +113,7 @@ async function route() {
     ctx.screen = module;
     main.replaceChildren();
     window.scrollTo(0, 0);
+    enter(main);
     await module.render(main, ctx, sub);
     if (ctx.afterRender) { const after = ctx.afterRender; ctx.afterRender = null; requestAnimationFrame(after); }
   } catch (error) {
