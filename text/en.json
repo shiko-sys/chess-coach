@@ -539,6 +539,22 @@
     "blind_pz": [
       "Blind puzzles",
       "When this is on, about 1 puzzle in {every} is played blind: you see the position for {secs} seconds (or until you press “I'm ready”), then the pieces go and only the squares and coordinates stay. You move by tapping squares, and his replies are written as text. The pieces come back at the end. Settings > Look sets how often and for how long. A blind Lichess puzzle doesn't move your puzzle rating. Calculation puzzles are never blind: they're blind enough."
+    ],
+    "an_engine": [
+      "Stockfish",
+      "Stockfish's 3 best moves here, each with the line it expects. The number is from White's side: +1.0 = White is about a pawn better, -2.5 = Black is about two and a half pawns better, #3 = White mates in 3 (#-3: Black mates). The bar next to the board shows White's winning chances from that number (the app's usual curve: a pawn up is about 59%). Depth = how many half-moves ahead it looked. It stops after 10 seconds a position so the laptop stays cool. Click a move of a line to put the line on the board up to there."
+    ],
+    "ex_level": [
+      "{range}",
+      "The same for the Lichess players rated {range} (about your level: a sample of rated blitz and rapid games)."
+    ],
+    "pop_quiz": [
+      "Pop quiz",
+      "In a normal game against the bot (not the blind test, not a play-out): when the bot's move is a big mistake (it costs him 20+ points of his winning chances: the app's Stockfish, a short search) of one of your 8 most common kinds (the types of your own blunders: a piece left hanging, a fork allowed, ...), a card asks what he did wrong or which move punishes it (your next move; right = within 5 points of Stockfish's). At most 2 a game. A wrong answer comes back as a puzzle in Today. \"Quiz me\" in Today starts a game against Gojo bot with the quiz on."
+    ],
+    "pop_habit": [
+      "Habit question",
+      "The right answer is one of your own numbers, as Review shows them: the share of your open blunders (your winning chances 20-80% before the move, all your games) that are this mistake type (Review > Mistakes), or your win rate in the games right after 2 losses in a row in that time class (Review > Habits). The other choices are that number moved by a few points (2, 5 or 10 at a time, smaller for a small number), so only one of them is true. A wrong answer comes back in Today on the same schedule as the puzzles."
     ]
   },
   "today": {
@@ -589,7 +605,11 @@
     "rep_left": "In the last {days} days you left your opening repertoire in {games} of {checked} games, most often at move {move}.",
     "rep_open": "Train your repertoire",
     "first_calc": "First up: calculation. {n} half-moves are written, then the move is yours to find.",
-    "blind": "Blind puzzles"
+    "blind": "Blind puzzles",
+    "first_quiz": "First up: a pop quiz you missed in Play: {bot} played {move}; find the move that punishes it.",
+    "habit_title": "Habit question",
+    "habit_sub": "From a pop quiz you missed in Play.",
+    "habit_again": "It comes back on {date}."
   },
   "metrics": {
     "converted": {
@@ -657,6 +677,10 @@
     "calc": {
       "label": "Calculation",
       "prompt": "The board stays here. Play the {n} half-moves below in your head, then find the next move."
+    },
+    "quiz": {
+      "label": "Pop quiz",
+      "prompt": "In Play the bot made this mistake and the pop quiz caught you out: find the move that punishes it."
     }
   },
   "puzzles": {
@@ -753,7 +777,9 @@
     "calc_next": "{run} of {up} right in a row for the next level (new puzzles only).",
     "calc_top": "You're at the top level.",
     "calc_this": "This one was a repeat with {n} half-moves.",
-    "calc_replay": "Step through the line below from the board you saw."
+    "calc_replay": "Step through the line below from the board you saw.",
+    "meta_quiz": "Pop quiz · {date} · vs {bot}",
+    "story_quiz": "This is right after {move}, the bot's mistake from your pop quiz in Play."
   },
   "play": {
     "kicker": "Play",
@@ -845,6 +871,27 @@
       "t_none": "No real threat: if it were his turn, his best move would be {move}, and it wins nothing.",
       "t_gain": "That would win material worth about {n} pawns.",
       "counts": "This game: {moves} moves checked · stopped {stopped} · taken back {back}"
+    },
+    "quiz": {
+      "switch": "Pop quiz",
+      "me": "Quiz me",
+      "title": "Pop quiz",
+      "he_played": "{bot} just played {move}: a big mistake of a kind you often make.",
+      "what": "What did he do wrong?",
+      "punish": "Find the move that punishes it: your next move is the answer.",
+      "right": "Right!",
+      "wrong_what": "Not quite: {type}.",
+      "now_punish": "Now find the move that punishes it.",
+      "right_punish": "Right: {move} punishes it.",
+      "wrong_punish": "{move} lets him off: Stockfish's move was {best}.",
+      "type_was": "His mistake: {type}.",
+      "to_today": "This position comes back as a puzzle in Today.",
+      "count": "Quiz {n} of {max} in this game",
+      "habit_share": "Habit question: what share of your blunders are \"{type}\"?",
+      "habit_tilt": "Habit question: in {tc}, how often do you win the game right after 2 losses in a row?",
+      "habit_right": "Right: {value}.",
+      "habit_wrong": "Not quite: it's {value}.",
+      "habit_later": "This question comes back in Today."
     }
   },
   "playout": {
@@ -909,7 +956,8 @@
       "openings": "Your openings",
       "best": "Your best moves",
       "habits": "Your habits",
-      "after": "After the opening"
+      "after": "After the opening",
+      "analysis": "Analysis board"
     },
     "tabs": {
       "games": "My games",
@@ -917,7 +965,8 @@
       "openings": "Openings",
       "best": "Best moves",
       "habits": "Habits",
-      "after": "After the opening"
+      "after": "After the opening",
+      "analysis": "Analysis board"
     },
     "scope": "Time control",
     "all_results": "All results",
@@ -1508,5 +1557,39 @@
     "saved_keep": "Saved: you keep your move, and Today's card asks for it.",
     "saved_fix": "Saved: Today's card asks for the new move.",
     "cleared": "Choice cleared."
+  },
+  "analysis": {
+    "title": "Analysis board",
+    "sub": "Any position: play moves and side lines, Stockfish shows its 3 best lines, the tablebase judges 5 pieces or fewer, and the explorer shows who played what here.",
+    "open": "Analyze",
+    "engine": "Stockfish",
+    "engine_off": "Stockfish is off: think first, then switch it on.",
+    "thinking": "Stockfish is thinking…",
+    "no_lines": "The game is over here: nothing to look at.",
+    "depth": "depth {depth} · {secs} s",
+    "depth_done": "depth {depth} · stopped after {secs} s so the laptop stays cool",
+    "bar": "White's winning chances: {white}",
+    "no_moves": "Make a move on the board, or paste a FEN or PGN below.",
+    "to_move": "{side} to move",
+    "ended": "Game over: {result} ({reason})",
+    "flip": "Flip",
+    "delete": "Delete move",
+    "delete_title": "Delete this move and everything after it",
+    "copy_fen": "Copy FEN",
+    "copy_pgn": "Copy PGN",
+    "copied_fen": "FEN copied",
+    "copied_pgn": "PGN copied, side lines too",
+    "paste": "Paste a FEN or PGN",
+    "paste_hint": "A FEN (one line) or a whole PGN, side lines too",
+    "load": "Open it",
+    "new": "New board",
+    "cut": "Part of it couldn't be read: the moves up to there are on the board.",
+    "tb_title": "Tablebase",
+    "tb_result": "{side} to move: {result} with perfect play",
+    "tb_moves": "Every move, for the side that plays it:",
+    "tb_missing": "The tablebase isn't downloaded yet (syzygy_data.bat).",
+    "ex_title": "Who played what here",
+    "ex_none": "No game in the explorer reached this position (it knows the first 20 moves).",
+    "level": "Your level"
   }
 }

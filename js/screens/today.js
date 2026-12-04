@@ -7,12 +7,13 @@ import { locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { focusOf, todaysPlan } from "../coach.js";
 import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel, calcParts, day, finishLine, numbered, payloadState,
-  placement, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
+  placement, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
 import { look } from "../look.js";
 import { readCodes, showCodes } from "../sync.js";
 import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
 import { whyText } from "../why.js";
+import * as AN from "./analysis.js";
 
 let ctx = null;
 let trainer = null;
@@ -35,6 +36,10 @@ export function leave() {
 }
 
 async function getTrainer() {
+  if (ctx.quizDirty && ctx.data && !api.PHONE) {  // trainer step 13: a pop quiz missed in Play since the numbers were read
+    ctx.quizDirty = false;
+    try { ctx.data.quiz_puzzles = (await api.get("/api/coach/quiz_puzzles")).items; trainer = null; } catch (e) { /* next start */ }
+  }
   const items = ctx.data && ctx.data.puzzles ? ctx.data.puzzles.items : null;
   if (!trainer || trainerItems !== items || trainerChoices !== ctx.data.repertoire_choices) {
     trainer = await new Trainer(ctx.data).load();
@@ -112,7 +117,38 @@ function renderOverview(main) {
     el("div", null, el("p", "kicker", `${now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })} · ${greeting()}`),
       el("h1", null, t("today.title"))),
     headerRight()));
-  main.append(el("div", "today", puzzlesCard(), focusCard(), planCard(), playoutCard()));
+  main.append(el("div", "today", puzzlesCard(), focusCard(), planCard(), playoutCard(), habitCard()));
+}
+
+// Trainer step 13: a habit question missed in Play's pop quiz comes back here when its FSRS card is due
+// (quiz_habits.json); the question and its right answer are the newest update's (chess_coach/quiz.py).
+function habitQuestion(h) {
+  return h.kind === "share" ? t("play.quiz.habit_share", { type: (ctx.data.motif_labels || {})[h.motif] || h.motif })
+    : t("play.quiz.habit_tilt", { tc: t("scopes." + h.tc) });
+}
+
+function habitCard() {
+  if (api.PHONE || !(ctx.data.quiz || []).length) return null;
+  const card = el("article", { class: "card", hidden: true });
+  api.get("/api/coach/habits").then(({ cards }) => {
+    const questions = new Map(ctx.data.quiz.map((q) => [q.id, q]));
+    const id = Object.keys(cards || {}).find((k) => questions.has(k) && cards[k].c && dueDay(cards[k]) <= day());
+    if (!id) return;
+    const h = questions.get(id);
+    const head = el("div", "card-head", el("div", null, el("h2", null, t("today.habit_title")), el("p", "sub", t("today.habit_sub"))),
+      helpButton("pop_habit"));
+    const pick = (choice) => {
+      const right = choice === h.right, next = reviewCard(cards[id].c, right);
+      api.post("/api/coach/habits", { id, card: next }).catch(() => {});
+      card.replaceChildren(head, el("p", null, habitQuestion(h)),
+        el("p", "pz-verdict " + (right ? "good" : "bad"), t(right ? "play.quiz.habit_right" : "play.quiz.habit_wrong", { value: h.right })),
+        el("p", "pz-note", t("today.habit_again", { date: fmtDate(next.due) })));
+    };
+    card.replaceChildren(head, el("p", null, habitQuestion(h)),
+      el("div", "pz-actions", ...h.choices.map((c) => el("button", { class: "btn", type: "button", onclick: () => pick(c) }, c))));
+    card.hidden = false;
+  }).catch(() => {});
+  return card;
 }
 
 // The play-out trainer (trainer step 5, laptop only): how many positions are due again today and how many are new.
@@ -129,7 +165,11 @@ function playoutCard() {
       el("div", null, el("span", "lbl", t("today.po_due")), el("b", null, n(finish.due.length + save.due.length))),
       el("div", null, el("span", "lbl", t("today.po_new")), el("b", null, n(finish.fresh.length + save.fresh.length))));
     const kind = finish.due.length || !save.due.length ? "finish" : "save";
-    card.append(el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("play", kind) }, t("today.po_open")));
+    card.append(el("div", "pz-actions",
+      el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("play", kind) }, t("today.po_open")),
+      // trainer step 13: a game against Gojo bot with the pop quiz switched on
+      el("button", { class: "btn", type: "button", onclick: () => ctx.saveSettings({ training: { pop_quiz: true } })
+        .then(() => { ctx.quizMe = true; ctx.go("play"); }).catch(() => {}) }, t("play.quiz.me")), helpButton("pop_quiz")));
   });
   return card;
 }
@@ -222,7 +262,7 @@ async function fromPhone(payload) {
 }
 
 const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
-  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)", calc: "var(--tc-blitz)" };
+  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)", calc: "var(--tc-blitz)", quiz: "var(--great)" };
 
 // The line under Today's puzzle card about the first puzzle: its game, or for a Lichess puzzle its rating and theme.
 function firstLine(next) {
@@ -230,6 +270,7 @@ function firstLine(next) {
   if (next.kind === "lichess") return t("today.first_lichess", { rating: n(next.rating), theme: t("lichess.groups." + next.group) });
   if (next.kind === "foresight") return next.games ? t("today.first_foresight", { n: n(next.games) }) : t("today.first_foresight_li", { n: n(next.lichess) });
   if (next.kind === "rep") return t("today.first_rep", { n: n(next.games), move: next.move_number });
+  if (next.kind === "quiz") return t("today.first_quiz", { bot: next.bot || "?", move: next.blunder_san || "?" });
   const days = Math.round((new Date(day() + "T00:00:00") - new Date(next.date + "T00:00:00")) / 86400000);
   const when = days === 0 ? "today" : days === 1 ? "yesterday" : "on " + fmtDate(next.date, { day: "numeric", month: "short" });
   return t("today.first", { tc: next.time_class, when, opponent: next.opponent,
@@ -501,6 +542,7 @@ function stepTo(at) {
 function metaLine(p) {
   if (p.kind === "calc") return metaLine({ ...p, kind: p.src_kind });  // the puzzle it was made from
   if (p.kind === "rep") return t("puzzles.meta_rep", { n: n(p.games), opening: p.opening ? " · " + (openingAr(p.opening) || p.opening) : "" });
+  if (p.kind === "quiz") return t("puzzles.meta_quiz", { date: fmtDate(p.date), bot: p.bot || "?" });
   if (p.kind === "lichess") return t("puzzles.meta_lichess", { rating: n(p.rating), theme: t("lichess.groups." + p.group) });
   if (p.kind === "foresight") {
     const opening = p.opening ? " · " + (openingAr(p.opening) || p.opening) : "";
@@ -616,14 +658,27 @@ function afterPanel() {
       ? t("puzzles.eg_story", { move: label(p.played_san || "?"), from: t("eg.results." + p.tb.goal), to: t("eg.results." + p.tb.after) })
       : p.kind === "missed" ? t("puzzles.story_missed", { move: label(p.played_san || "?") })
       : p.kind === "instead" ? t("puzzles.story_instead", { move: label(p.played_san || "?") })
+      : p.kind === "quiz" ? t("puzzles.story_quiz", { move: p.blunder_san || "?" })
       : t("puzzles.story_punish", { move: p.blunder_san || "?" });
     out.push(el("p", "pz-note", story));
   }
   out.push(makeStepper(), el("p", "pz-note", scheduleText(a.after)), el("p", "pz-meta", metaLine(p)));
   if (p.link) out.push(el("p", null, el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(p.link) },
     t((p.src_kind || p.kind) === "lichess" ? "puzzles.lichess_link" : "puzzles.chesscom"))));
-  out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => { loadNext(); draw(); window.scrollTo(0, 0); } }, t("puzzles.next"))));
+  out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => { loadNext(); draw(); window.scrollTo(0, 0); } }, t("puzzles.next")),
+    api.PHONE ? null : el("button", { class: "btn", type: "button", onclick: () => AN.open(ctx, analyzeSetup(c)) }, t("analysis.open"))));
   return out;
+}
+
+// Trainer step 23: the puzzle's start and its whole line on the analysis board, at the move on the stepper. The puzzle
+// only knows where the pieces stand: castling is allowed where king and rook are still home (app/analysis.py drops
+// what can't be), and en passant after the move that led here.
+function analyzeSetup(c) {
+  const p = c.p, last = p.last || "", piece = c.start[last.slice(2, 4)];
+  const ep = (piece === "P" || piece === "p") && last[0] === last[2] && Math.abs(last[1] - last[3]) === 2
+    ? last[0] + (Number(last[1]) + Number(last[3])) / 2 : "-";
+  const fen = `${p.board} ${p.color === "white" ? "w" : "b"} KQkq ${ep} 0 ${p.move_number || 1}`;
+  return { fen, moves: (c.line || []).map((m) => m.uci), at: c.at || 0, flip: p.color === "black" };
 }
 
 // Trainer step 6: the mistake this position was picked for: how often Gojo bot thinks you'd play it, and what

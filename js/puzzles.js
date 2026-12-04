@@ -206,7 +206,8 @@ const isLichess = (id) => id.startsWith("lichess:");
 const isForesight = (id) => id.startsWith("foresight:");
 const isEndgame = (id) => id.endsWith(":endgame");
 const isRep = (id) => id.startsWith("rep:");
-const isOther = (id) => isLichess(id) || isForesight(id) || isEndgame(id) || isRep(id) || isCalcId(id);  // not one of my own
+const isQuiz = (id) => id.startsWith("quiz:");  // trainer step 13: a pop quiz answered wrong in Play
+const isOther = (id) => isLichess(id) || isForesight(id) || isEndgame(id) || isRep(id) || isCalcId(id) || isQuiz(id);  // not one of my own
 
 // Trainer step 20: my keep / fix choices (repertoire.json, newer than the numbers) decide the move a repertoire card asks
 // for: "fix" = the suggested move, "keep" = my own.
@@ -230,6 +231,7 @@ export class Trainer {
     this.rep = repCards(puzzles.repertoire || [], data && data.repertoire_choices);  // my opening repertoire (step 20)
     this.pool = puzzles.lichess || [];  // today's Lichess set (lichess.page_pool)
     this.calcPool = puzzles.calc || [];  // this week's Lichess calculation set (lichess.calc_pool, step 21)
+    this.quiz = (data && data.quiz_puzzles) || [];  // the pop quiz's wrong answers (laptop: quiz_puzzles.json, step 13)
     this.set = Object.assign({ new_per_day: 10, lichess_per_day: 5, lichess_window: 150, margin: 5, days: 60, blunders: 150,
       keep_days: 183, open_win_chance: [20, 80], top_motif: null, top_share: 0.5, max_moves: 3, foresight_per_day: 3,
       endgame_per_day: 2, rep_per_day: 3, calc_per_day: 3 },
@@ -238,7 +240,7 @@ export class Trainer {
     this.state = emptyState();
     this.lichess = this.pool.slice();
     this.calc = [];  // the calculation puzzles tried (new ones: calcNew)
-    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.lichess];
+    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.quiz, ...this.lichess];
   }
 
   async load() {
@@ -286,7 +288,7 @@ export class Trainer {
   // Your puzzles, then the Lichess ones: those you've tried are kept with your progress, so they can come back after
   // the day's Lichess set has changed.
   mergeItems() {
-    const ids = new Set([...this.own, ...this.foresight, ...this.rep, ...this.endgame].map((p) => p.id));
+    const ids = new Set([...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.quiz].map((p) => p.id));
     const keep = this.state.keep || {};
     this.lichess = [];
     for (const p of [...Object.values(keep), ...this.pool]) {
@@ -301,7 +303,7 @@ export class Trainer {
       const item = keep[id] || (sources.has(src) ? calcItem(sources.get(src), depth) : null);
       if (item) this.calc.push(item);
     }
-    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.calc, ...this.lichess];
+    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.quiz, ...this.calc, ...this.lichess];
   }
 
   // The puzzles that were used for calculation (by their own id): they don't come as normal new puzzles, and the
@@ -353,6 +355,7 @@ export class Trainer {
     const unseenEg = this.endgame.filter((p) => !this.st(p));
     const unseenRp = this.rep.filter((p) => !this.st(p));
     const unseenCa = this.calcNew(used);
+    const unseenQz = this.quiz.filter((p) => !this.st(p));  // a pop quiz missed in Play: first, with no daily limit
     const leftRp = unseenRp.filter((p) => p.left), otherRp = unseenRp.filter((p) => !p.left);
     const extra = this.state.extra || 0, limit = this.set.new_per_day + extra;
     const liLimit = this.set.lichess_per_day + Math.round(extra / 2);
@@ -362,13 +365,13 @@ export class Trainer {
     const caLimit = this.set.calc_per_day + Math.round(extra / 3);
     const ownFresh = this.fresh(unseenOwn, limit, Math.max(0, limit - this.state.fresh), today);
     const pickedOwn = new Set(ownFresh.map((p) => p.id));  // a puzzle that is new today as itself isn't a calculation one too
-    const fresh = [...ownFresh,
+    const fresh = [...unseenQz, ...ownFresh,
       ...unseenFs.slice(0, Math.max(0, fsLimit - (this.state.freshFs || 0))),
       ...[...leftRp, ...otherRp].slice(0, Math.max(0, rpLimit - (this.state.freshRp || 0))),  // the ones I just left first
       ...unseenEg.slice(0, Math.max(0, egLimit - (this.state.freshEg || 0))),
       ...unseenCa.filter((p) => !pickedOwn.has(p.src)).slice(0, Math.max(0, caLimit - (this.state.freshCa || 0))),
       ...this.near(unseenLi, Math.max(0, liLimit - (this.state.freshLi || 0)))];
-    return { due, unseen: [...unseenOwn, ...unseenFs, ...unseenRp, ...unseenEg, ...unseenCa.filter((p) => p.src_kind === "lichess"), ...unseenLi], fresh };
+    return { due, unseen: [...unseenQz, ...unseenOwn, ...unseenFs, ...unseenRp, ...unseenEg, ...unseenCa.filter((p) => p.src_kind === "lichess"), ...unseenLi], fresh };
   }
 
   fresh(unseen, limit, left, today) {

@@ -3,10 +3,12 @@
 // a move strong players chose that Stockfish doesn't punish (chess_coach/after_opening.py). No theory text. Works on the
 // phone too: every verdict was computed by the update.
 
+import { PHONE } from "../api.js";
 import { el, helpButton, n, pct } from "../dom.js";
 import { openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { play as playSound } from "../sound.js";
+import * as AN from "./analysis.js";
 
 let ctx = null;
 let board = null;
@@ -124,7 +126,10 @@ function after(p) {
   if (p.moved) out.push(el("p", "pz-note", t("ao.moved", { n: p.target_move })));
   if (p.path) out.push(el("p", "pz-meta", t("ao.path", { path: p.path })));
   out.push(meta(p), el("p", "pz-meta", t("ao.score", { right: n(score.right), done: n(score.done) })));
-  out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: next }, t("ao.next"))));
+  out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: next }, t("ao.next")),
+    PHONE ? null : el("button", { class: "btn", type: "button", onclick: () => AN.open(ctx, p.path
+      ? { text: p.path, at: "end", flip: p.color === "black" }
+      : { fen: `${p.board} ${p.color === "white" ? "w" : "b"} KQkq - 0 1`, flip: p.color === "black" }) }, t("analysis.open"))));
   return out;
 }
 

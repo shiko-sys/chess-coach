@@ -7,6 +7,7 @@ import * as api from "../api.js";
 import { el, fmtDate, fmtTime, helpButton, n, openingNode, seg, svgEl, toast } from "../dom.js";
 import { has, t } from "../i18n.js";
 import { whyText } from "../why.js";
+import * as AN from "./analysis.js";
 import * as AO from "./after_opening.js";
 import * as EX from "./explorer.js";
 import * as REP from "./repertoire.js";
@@ -16,7 +17,7 @@ import { scopeOf, scopeSwitch, showSections } from "../sections.js";
 // How a game ended ("timeout"), in the app's language; chess.com's own word when there is no text for it.
 const endWord = (end) => (!end ? "" : has("review.ends." + end) ? t("review.ends." + end) : end);
 
-const SUBS = api.PHONE ? ["mistakes", "openings", "after", "best", "habits"] : ["games", "mistakes", "openings", "after", "best", "habits"];
+const SUBS = api.PHONE ? ["mistakes", "openings", "after", "best", "habits"] : ["games", "mistakes", "openings", "after", "best", "habits", "analysis"];
 const SECTIONS = {
   mistakes: [["mistakes"], ["renderAccuracy", "renderPhases", "renderClock", "renderMotifs"]],
   openings: [["openings"], ["renderOpenings", "renderDrops"]],
@@ -32,6 +33,7 @@ let open = null;   // the game in the viewer
 let at = 0;        // how many of its moves are on the board
 
 export function leave() {
+  AN.leave();
   AO.leave();
   EX.leave();
   if (board) board.destroy();
@@ -61,6 +63,10 @@ export async function render(main, context, sub) {
     return drawGames(content);
   }
   if (page === "after") return AO.draw(content, ctx);  // trainer step 9: its own data, no time-class switch
+  if (page === "analysis") {  // trainer step 23: the switch picks my games for the explorer's "You"
+    right.append(scopeSwitch(ctx, () => AN.refresh()));
+    return AN.draw(content, ctx);
+  }
   let sections = content;
   if (page === "openings" && !api.PHONE) {  // trainer steps 19-20: the opening explorer and my repertoire (laptop only)
     const explorer = el("div"), repertoire = el("div");
@@ -218,7 +224,13 @@ async function drawGame(box) {
     return el("div", "pz-actions",
       b("⏮", t("review.start"), () => step(0)), b("◀", t("review.prev"), () => step(at - 1)),
       b("▶", t("review.next"), () => step(at + 1)), b("⏭", t("review.end"), () => step(g.moves.length)),
-      el("button", { class: "btn small", type: "button", onclick: nextMistake }, t("review.next_mistake")));
+      el("button", { class: "btn small", type: "button", onclick: nextMistake }, t("review.next_mistake")),
+      api.PHONE ? null : el("button", { class: "btn small", type: "button", onclick: analyze }, t("analysis.open")));
+  }
+  function analyze() {  // trainer step 23: the whole game on the analysis board, at the position on screen
+    const m = g.moves[at - 1];
+    const before = m && m.best && ["blunder", "mistake", "inaccuracy"].includes(m.verdict);  // show() draws the position before it
+    AN.open(ctx, { moves: g.moves.map((x) => x.uci), at: before ? at - 1 : at, flip: g.color === "black" });
   }
   function nextMistake() {
     const i = g.moves.findIndex((m, k) => k + 1 > at && m.me && ["blunder", "mistake"].includes(m.verdict));

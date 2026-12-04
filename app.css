@@ -580,6 +580,37 @@ table.data tr.total td { font-weight: 700; color: var(--text); border-top: 1px s
 .ex-table td, .ex-table th { white-space: nowrap; }
 @media (max-width: 1240px) { .ex-layout { grid-template-columns: minmax(0, 1fr); } .ex-layout .pz-board { max-width: 520px; } }
 @keyframes grow { from { transform: scaleX(0); } }
+/* the analysis board (trainer step 23) */
+.an-layout { grid-template-columns: minmax(0, 540px) minmax(0, 1fr); }
+.an-left { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.an-bar { position: relative; display: flex; flex-direction: column-reverse; overflow: hidden; border-radius: 6px;
+  background: #2b3036; border: 1px solid var(--line-2); }
+.an-bar.flip { flex-direction: column; }
+.an-bar i { display: block; height: 50%; background: #eef1f3; transition: height .35s ease; }
+.an-score { position: absolute; left: 0; right: 0; text-align: center; font-size: 9.5px; font-weight: 700; }
+.an-score.w { color: #1b1f24; } .an-score.b { color: #eef1f3; }
+.an-box { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); }
+.an-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.an-head .pz-meta { margin-inline-start: auto; }
+.an-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.an-lines { display: grid; gap: 4px; min-height: 84px; align-content: start; }
+.an-lines p { margin: 0; }
+.an-line { display: flex; align-items: baseline; gap: 8px; }
+.an-eval { min-width: 46px; justify-content: center; font-variant-numeric: tabular-nums; }
+.an-pv { display: flex; flex-wrap: wrap; gap: 0 2px; min-width: 0; }
+.an-mv, .an-pvm { border: 0; background: none; color: var(--text-2); padding: 1px 4px; border-radius: 5px; cursor: pointer; }
+.an-mv:hover, .an-pvm:hover { color: var(--text); background: var(--raise); }
+.an-mv.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.an-moves { max-height: 220px; overflow-y: auto; padding: 8px; border: 1px solid var(--line); border-radius: 10px; line-height: 1.9; }
+.an-var, .an-var .an-mv, .an-none { color: var(--muted); font-size: .94em; }
+.an-tb h3, .an-ex h3 { margin: 4px 0 6px; font-size: 15px; }
+.an-tb p { margin: 0 0 6px; }
+.an-tb .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.an-tb .chip { border: 0; cursor: pointer; }
+.an-paste { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px; border-radius: 8px; border: 1px solid var(--line-2);
+  background: var(--card-2); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.an-load summary { cursor: pointer; color: var(--text-2); }
+@media (max-width: 1240px) { .an-layout { grid-template-columns: minmax(0, 1fr); } .an-left { max-width: 570px; } }
 /* my repertoire (trainer step 20) */
 .rep-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
 .rep-item { display: grid; gap: 6px; align-content: start; padding: 14px 16px; border-radius: 14px; background: var(--card-2);

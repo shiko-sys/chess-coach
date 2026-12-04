@@ -8,6 +8,7 @@ import { el, helpButton, n, pct } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board } from "../board.js";
 import { scopeOf } from "../sections.js";
+import * as AN from "./analysis.js";
 
 const ROWS = 12;           // moves shown before "show all"
 const ARROW_SHARE = 0.1;   // a strong players' move gets an arrow when they chose it this often (at most 3)
@@ -207,5 +208,7 @@ function nav(r) {
   return [el("div", "pz-actions",
     el("button", { class: "btn", type: "button", disabled: r.moves.length ? null : "", onclick: goBack }, t("explorer.back")),
     el("button", { class: "btn", type: "button", disabled: at.redo.length ? null : "", onclick: goForward }, t("explorer.forward")),
-    el("button", { class: "btn", type: "button", disabled: r.moves.length ? null : "", onclick: () => goTo(0) }, t("explorer.reset")))];
+    el("button", { class: "btn", type: "button", disabled: r.moves.length ? null : "", onclick: () => goTo(0) }, t("explorer.reset")),
+    el("button", { class: "btn", type: "button", onclick: () => AN.open(ctx, { moves: at.moves, at: "end", flip: at.color === "black" }) },
+      t("analysis.open")))];
 }

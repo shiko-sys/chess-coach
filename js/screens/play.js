@@ -9,7 +9,7 @@ import * as api from "../api.js";
 import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board, kingSquare } from "../board.js";
-import { apply, placement, position } from "../puzzles.js";
+import { apply, placement, position, reviewCard } from "../puzzles.js";
 import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
 import * as EG from "./endgames.js";
@@ -27,6 +27,10 @@ let po = null;        // the trainer: { state, pos, skipped, clockMode, playing,
 let clock = null;     // a play-out's clock: { left (seconds), inc, since (ms) }
 let ticker = null;
 let coach = null;     // the coach's counts for the game on the board: { id, moves, stopped, back, big, pending, threat }
+let quiz = null;      // the pop quiz of the game on the board (trainer step 13): { id, count, active }
+const QUIZ_MAX = 2;   // quizzes a game
+const QUIZ_MARGIN = 5;  // a punishing move within this many points of Stockfish's is right (the puzzles')
+const QUIZ_HABIT = 0.25;  // how often a quiz is a habit question instead (when there is one for it)
 
 export function leave() {
   EG.leave();
@@ -70,6 +74,7 @@ export async function render(main, context, sub) {
     moves: el("div", "play-moves"),
     ask: el("div", { class: "card play-ask", hidden: true }),
     coach: el("div", { class: "card play-ask", hidden: true }),
+    quiz: el("div", { class: "card play-ask", hidden: true }),
     score: el("p", "note"),
     newButton: el("button", { class: "btn primary", type: "button", disabled: true }, t("play.new")),
     endButton: el("button", { class: "btn", type: "button", disabled: true }, t("play.end")),
@@ -79,7 +84,7 @@ export async function render(main, context, sub) {
   parts.newButton.addEventListener("click", newGame);
   parts.endButton.addEventListener("click", endGame);
   const game = el("div", "card play-game", parts.status, parts.who, parts.clock, parts.moves);
-  const panel = el("div", "play-panel", views, game, parts.coach, parts.ask);
+  const panel = el("div", "play-panel", views, game, parts.quiz, parts.coach, parts.ask);
   main.append(el("div", "play-layout", boardBox, panel));
   board = new Board(boardBox);
   if (trainer()) {
@@ -96,6 +101,7 @@ export async function render(main, context, sub) {
       parts.info.append(t("play.ready", { model: info.fine_tuned || "–", book: n(info.book_positions) }), " ", helpButton("book"));
       drawScore(info.score);
       if (!S) parts.status.textContent = t("play.press_new");
+      if (ctx.quizMe) { ctx.quizMe = false; if (!S || S.over) newGame(); }  // Today's "Quiz me" (trainer step 13)
     } else if (!S) parts.status.textContent = t("playout.press_start");
     parts.newButton.disabled = false;
     draw(false);
@@ -108,6 +114,7 @@ function renderGameSetup(panel, bot) {
   const settings = ctx.state.settings.bot, tuned = ctx.state.tuned_bot;
   choice = choice || { mode: settings.opponent === "maia" || !bot.model ? "maia" : "fine", color: "white",
     style: settings.style || tuned.style };
+  if (ctx.quizMe && bot.model) choice.mode = "fine";  // Today's "Quiz me": a game against Gojo bot
   const opponents = el("div", "opponents");
   const drawOpponents = () => {
     opponents.replaceChildren(...["fine", "blind", "maia"].map((mode) => {
@@ -129,6 +136,9 @@ function renderGameSetup(panel, bot) {
     el("div", "play-row", el("span", "lbl", t("play.coach.switch")),
       toggle((ctx.state.settings.training || {}).play_coach, (on) => ctx.saveSettings({ training: { play_coach: on } }).then(() => draw(false)).catch(() => {}),
         { "aria-label": t("play.coach.switch") }), helpButton("play_coach")),
+    el("div", "play-row", el("span", "lbl", t("play.quiz.switch")),
+      toggle((ctx.state.settings.training || {}).pop_quiz, (on) => ctx.saveSettings({ training: { pop_quiz: on } }).then(() => draw(false)).catch(() => {}),
+        { "aria-label": t("play.quiz.switch") }), helpButton("pop_quiz")),
     el("div", "pz-actions", parts.newButton, parts.endButton), parts.info);
   panel.append(setup, el("div", "card", parts.score));
 }
@@ -162,6 +172,9 @@ function onMove(uci, { dropped } = {}) {
     if (clock.left <= 0) { flag(); return; }
     clock.left += clock.inc;
   }
+  const q = quiz && S && quiz.id === S.id ? quiz : null;
+  if (q && q.active && q.active.answer) q.active = null;  // the last quiz's verdict goes with my next move
+  if (q && q.active && q.active.kind === "punish") { judgePunish(uci, dropped); return; }
   if (coachOn()) { checkMove(uci, dropped); return; }
   send(uci, dropped);
 }
@@ -173,12 +186,123 @@ function send(uci, dropped) {
     if (counted) { counted.moves += 1; counted.threat = null; }
     draw(!dropped);
     if (S.to_move === "bot") {
+      const before = S.fen;
       await sleep(250);
       S = await api.post("/api/play/bot", { id: S.id });
       draw(true);
+      await maybeQuiz(before);
     }
     if (counted) saveCoach(counted);
   });
+}
+
+// ---------------------------------------------------------------- the pop quiz (trainer step 13)
+// Normal games against a bot (not the blind test, not a play-out): when the bot's move is a big mistake of a kind I often
+// make (app/play_coach.py), a card asks "What did he do wrong?" (the board waits) or "Find the move that punishes it"
+// (my next move is the answer). At most QUIZ_MAX a game; a wrong answer becomes a puzzle in Today.
+const quizOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).pop_quiz) && Boolean(S) && !S.over && !S.playout && S.mode !== "blind";
+
+function quizGame() {
+  if (!quiz || quiz.id !== S.id) quiz = { id: S.id, count: 0, active: null };
+  return quiz;
+}
+
+const quizWaits = () => Boolean(quiz && S && quiz.id === S.id && quiz.active && quiz.active.kind !== "punish" && !quiz.active.answer);
+
+async function maybeQuiz(before) {
+  if (!quizOn() || S.to_move !== "user" || !S.last) return;
+  const q = quizGame();
+  if (q.count >= QUIZ_MAX) return;
+  let r = null;
+  try { r = await api.post("/api/coach/quiz", { fen: before, uci: S.last }); } catch (error) { return; }
+  if (!r || !r.quiz || !S || S.over || q.id !== S.id) return;
+  q.count += 1;
+  // sometimes a habit question (its answer is one of my numbers, made by the update: chess_coach/quiz.py): the share of
+  // my blunders of this very type, else my win rate after 2 losses in a row in this game's time class
+  const habits = (ctx.data && ctx.data.quiz) || [];
+  const habit = habits.find((h) => h.id === "share:" + r.quiz.type) || habits.find((h) => h.id === "tilt:" + S.style) || null;
+  const kind = habit && Math.random() < QUIZ_HABIT ? "habit" : Math.random() < 0.5 ? "what" : "punish";
+  q.active = { ...r.quiz, fen: before, uci: S.last, at: S.moves.length, kind, habit: kind === "habit" ? habit : null, answer: null };
+}
+
+function saveQuiz(a) {
+  api.post("/api/coach/quiz_answer", { fen: a.fen, uci: a.uci, kind: a.kind, type: a.habit ? a.habit.id : a.type,
+    right: a.answer.right, game: S ? S.id : "", bot: botName() }).catch(() => {});
+  if (a.answer.right) return;
+  if (a.habit) api.post("/api/coach/habits", { id: a.habit.id, card: reviewCard(null, false) }).catch(() => {});  // back in Today
+  else ctx.quizDirty = true;  // Today reads the quiz puzzles again
+}
+
+function pickHabit(choice) {
+  const a = quiz && quiz.active;
+  if (!a || a.answer || !a.habit) return;
+  a.answer = { pick: choice, right: choice === a.habit.right };
+  saveQuiz(a);
+  draw(false);
+}
+
+// A habit question's words (today.js has the same for its card): the share of my blunders of a type, or my win rate
+// after 2 losses in a row in a time class.
+function habitQuestion(h, labels) {
+  return h.kind === "share" ? t("play.quiz.habit_share", { type: (labels && labels[h.motif]) || h.motif })
+    : t("play.quiz.habit_tilt", { tc: t("scopes." + h.tc) });
+}
+
+function pickWhat(type) {
+  const a = quiz && quiz.active;
+  if (!a || a.answer) return;
+  a.answer = { pick: type, right: type === a.type };
+  saveQuiz(a);
+  draw(false);
+}
+
+async function judgePunish(uci, dropped) {
+  const a = quiz.active;
+  busy = true;
+  draw(false);
+  let verdict = null;
+  try { verdict = await api.post("/api/coach/check", { fen: S.fen, uci }); } catch (error) { /* no answer: the move just goes */ }
+  busy = false;
+  if (verdict) {
+    a.answer = { uci, san: (S.legal.find(([u]) => u === uci) || [uci, uci])[1], right: verdict.loss <= QUIZ_MARGIN };
+    saveQuiz(a);
+  } else quiz.active = null;
+  send(uci, dropped);
+}
+
+function drawQuiz() {
+  const box = parts.quiz, a = quiz && S && quiz.id === S.id ? quiz.active : null;
+  box.hidden = !a;
+  if (!a) return;
+  const label = (k) => (ctx.data && ctx.data.motif_labels && ctx.data.motif_labels[k]) || k;
+  const ply = (S.start_ply || 0) + a.at - 1;
+  const move = ply % 2 === 0 ? `${ply / 2 + 1}. ${a.san}` : `${(ply + 1) / 2}... ${a.san}`;
+  const out = [el("h3", null, t("play.quiz.title"), " ", helpButton("pop_quiz")), el("p", null, t("play.quiz.he_played", { bot: botName(), move }))];
+  if (a.kind === "habit") {
+    const h = a.habit;
+    out.push(el("p", "pz-verdict", habitQuestion(h, ctx.data && ctx.data.motif_labels), " ", helpButton("pop_habit")));
+    if (!a.answer) out.push(el("div", "pz-actions", ...h.choices.map((c) => el("button", { class: "btn", type: "button", onclick: () => pickHabit(c) }, c))));
+    else {
+      out.push(el("p", "pz-verdict " + (a.answer.right ? "good" : "bad"), t(a.answer.right ? "play.quiz.habit_right" : "play.quiz.habit_wrong", { value: h.right })),
+        el("p", "note", t("play.quiz.type_was", { type: label(a.type) })));
+      if (!a.answer.right) out.push(el("p", "fine", t("play.quiz.habit_later")));
+    }
+  } else if (a.kind === "what" && !a.answer) {
+    out.push(el("p", "pz-verdict", t("play.quiz.what")), el("div", "pz-actions", ...a.choices.slice().sort((x, y) => label(x).localeCompare(label(y)))
+      .map((k) => el("button", { class: "btn", type: "button", onclick: () => pickWhat(k) }, label(k)))));
+  } else if (a.kind === "what") {
+    out.push(el("p", "pz-verdict " + (a.answer.right ? "good" : "bad"), a.answer.right ? t("play.quiz.right") : t("play.quiz.wrong_what", { type: label(a.type) })),
+      el("p", "note", t("play.quiz.now_punish")));
+  } else if (!a.answer) {
+    out.push(el("p", "pz-verdict", t("play.quiz.punish")));
+  } else {
+    out.push(el("p", "pz-verdict " + (a.answer.right ? "good" : "bad"),
+      a.answer.right ? t("play.quiz.right_punish", { move: a.answer.san }) : t("play.quiz.wrong_punish", { move: a.answer.san, best: a.best_san })),
+      el("p", "note", t("play.quiz.type_was", { type: label(a.type) })));
+  }
+  if (a.answer && !a.answer.right && a.kind !== "habit") out.push(el("p", "fine", t("play.quiz.to_today")));
+  out.push(el("p", "fine", t("play.quiz.count", { n: quiz.count, max: QUIZ_MAX })));
+  box.replaceChildren(...out);
 }
 
 function endGame() {
@@ -326,7 +450,7 @@ function draw(animate) {
     const threat = c && c.threat && c.threat.uci && c.threat.ply === S.moves.length ? c.threat.uci : null;  // "What does he threaten?"
     board.set({ fen: S.board, last: S.last, check: S.check ? kingSquare(S.board, whiteToMove) : null,
       arrows: threat ? [{ from: threat.slice(0, 2), to: threat.slice(2, 4), kind: "bad", dashed: true }] : [] }, { animate, sound: animate });
-    if (S.to_move === "user" && !busy) board.enable(S.legal.map(([u]) => u), onMove);
+    if (S.to_move === "user" && !busy && !quizWaits()) board.enable(S.legal.map(([u]) => u), onMove);
     else board.disable();
   }
   if (S.over && !lastOver) playSound("end");
@@ -344,7 +468,7 @@ function draw(animate) {
   });
   parts.moves.replaceChildren(...list);
   parts.moves.scrollTop = parts.moves.scrollHeight;
-  if (!trainer()) { drawAsk(); drawCoach(); }
+  if (!trainer()) { drawAsk(); drawCoach(); drawQuiz(); }
 }
 
 function drawAsk() {

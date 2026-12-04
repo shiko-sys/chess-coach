@@ -7,6 +7,7 @@
 import * as api from "../api.js";
 import { el, fixed, helpButton, n, pct, toast } from "../dom.js";
 import { t } from "../i18n.js";
+import * as AN from "./analysis.js";
 
 let ctx = null;
 let box = null;
@@ -61,7 +62,9 @@ function item(c) {
     el("p", "pz-meta", c.strong.length ? t("puzzles.rep_strong", { moves: c.strong.map(([, s, , share]) => `${s} ${pct(share)}`).join(" · "),
       n: n(c.strong_games) }) : t("rep.no_strong")),
     el("div", "pz-actions", pick(t("rep.keep", { move: san }), "keep"), pick(t("rep.fix", { move: c.fix[1] }), "fix"),
-      el("button", { class: "btn small ghost", type: "button", onclick: () => onShow && onShow(c.moves, c.color) }, t("rep.show"))));
+      el("button", { class: "btn small ghost", type: "button", onclick: () => onShow && onShow(c.moves, c.color) }, t("rep.show")),
+      el("button", { class: "btn small ghost", type: "button", onclick: () => AN.open(ctx, { moves: c.moves, at: "end", flip: c.color === "black" }) },
+        t("analysis.open"))));
 }
 
 function table(cards) {

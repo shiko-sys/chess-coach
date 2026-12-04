@@ -7,6 +7,7 @@ import * as api from "../api.js";
 import { el, fmtDate, helpButton, n, toast } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board } from "../board.js";
+import * as AN from "./analysis.js";
 import { play as playSound } from "../sound.js";
 
 let ctx = null;
@@ -99,6 +100,7 @@ function draw() {
   const buttons = el("div", "pz-actions");
   if (!G.done) buttons.append(el("button", { class: "btn", type: "button", onclick: showBest, disabled: G.busy || null }, t("eg.best")));
   buttons.append(el("button", { class: "btn" + (G.done ? " primary" : ""), type: "button", onclick: () => start(G.item) }, t("eg.start")),
+    el("button", { class: "btn", type: "button", onclick: () => AN.open(ctx, { fen: G.fen, flip: G.color === "black" }) }, t("analysis.open")),
     el("button", { class: "btn ghost", type: "button", onclick: showList }, t("eg.back")));
   out.push(buttons, el("p", "fine", t("eg.judge"), " ", helpButton("tablebase")));
   host.replaceChildren(el("div", "card play-game", ...out));
