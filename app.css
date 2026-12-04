@@ -786,6 +786,7 @@ main.enter .card:nth-of-type(n+4) { animation-delay: .14s; }
 .sk-more { margin-top: 6px; padding: 10px 13px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line); font-size: 13.5px; }
 .sk-more p { margin: 0 0 4px; } .sk-more p:last-child { margin-bottom: 0; }
 @media (max-width: 760px) {
+  .sk-label { font-size: 19px; } .sk-val { font-size: 22px; }
   .sk-main { grid-template-columns: minmax(0, 1fr) auto; }
   .sk-score { grid-column: 1 / -1; order: 3; }
   .sk-spark { order: 4; }
