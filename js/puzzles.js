@@ -152,6 +152,41 @@ export function calcItem(src, depth) {
     tree: node.branches ? { right: node.right, best: node.best, branches: node.branches } : undefined };
 }
 
+// ---------------------------------------------------------------- the puzzle sprint (extras step 24)
+// Lichess puzzles in a race (screens/sprint.js): the first one `below` under my puzzle rating (not under `floor`, the
+// easiest we keep: lichess.py's SPRINT_BELOW and PUZZLE_RATINGS), every solve makes the next one `step` harder, a miss
+// keeps it as hard and costs `penalty` seconds (timed) or one of the `lives`. It never moves the puzzle rating or a card:
+// only the best per way to play and a short record of every run are kept (state.sprint), and they sync like the answers.
+export const SPRINT = { below: 600, floor: 800, step: 40, penalty: 10, lives: 3, keepRuns: 400,
+  modes: [["3", 180], ["5", 300], ["lives", 0]] };  // [way to play, seconds (0 = no clock)]
+
+export const sprintStart = (rating) => Math.max(SPRINT.floor, Math.round((rating || START_RATING.r) - SPRINT.below));
+
+// The next puzzle: one not used yet with a rating near `target` (a random one within half a band of 50), else the
+// closest.
+export function sprintPick(items, used, target, rand = Math.random) {
+  const free = items.filter((p) => !used.has(p.id));
+  if (!free.length) return null;
+  const near = free.filter((p) => Math.abs(p.rating - target) <= 25);
+  if (near.length) return near[Math.floor(rand() * near.length)];
+  return free.reduce((a, b) => (Math.abs(b.rating - target) < Math.abs(a.rating - target) ? b : a));
+}
+
+// A best = [time, solved, missed, hardest solved]: more solved wins, then the harder top.
+const betterRun = (a, b) => !b || a[1] > b[1] || (a[1] === b[1] && a[3] > b[3]);
+
+// Two sprint records joined: the better best per way to play, every run once (by its time).
+export function mergeSprint(a, b) {
+  if (!a && !b) return null;
+  const best = { ...((a && a.best) || {}) };
+  for (const [mode, run] of Object.entries((b && b.best) || {})) if (betterRun(run, best[mode])) best[mode] = run;
+  const seen = new Set(), runs = [];
+  for (const run of [...((a && a.runs) || []), ...((b && b.runs) || [])].sort((x, y) => x[0] - y[0])) {
+    if (!seen.has(run[0])) { seen.add(run[0]); runs.push(run); }
+  }
+  return { best, runs: runs.slice(-SPRINT.keepRuns) };
+}
+
 // ---------------------------------------------------------------- positions (the page doesn't know chess rules:
 // Python sent every legal move with the puzzle)
 export function position(placement) {
@@ -199,7 +234,7 @@ export function apply(pos, uci) {
 
 // ---------------------------------------------------------------- the trainer: today's plan and the answers
 function emptyState() {
-  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, freshCa: 0, extra: 0, log: [], keep: {}, rating: null };
+  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, freshCa: 0, extra: 0, log: [], keep: {}, rating: null, sprint: null };
 }
 
 const isLichess = (id) => id.startsWith("lichess:");
@@ -453,6 +488,33 @@ export class Trainer {
     this.save();
   }
 
+  // ---------------------------------------------------------------- the puzzle sprint (extras step 24)
+  sprint() {
+    return this.state.sprint || { best: {}, runs: [] };
+  }
+
+  // A finished sprint joins the record: { best: a new best for its way to play?, old: the best before }.
+  saveSprint(mode, solved, missed, top, secs) {
+    const now = Date.now(), s = this.sprint(), old = s.best[mode] || null, run = [now, solved, missed, top];
+    const best = solved > 0 && betterRun(run, old);
+    this.state.sprint = mergeSprint(s, { best: best ? { [mode]: run } : {}, runs: [[now, mode, solved, missed, top, secs]] });
+    this.save();
+    return { best, old };
+  }
+
+  // A Lichess puzzle missed in a sprint goes on the schedule as a new card due tomorrow (no answer in the log: the
+  // sprint doesn't count, so the puzzle rating and today's numbers stay as they were).
+  addLater(p) {
+    if (this.st(p)) return false;
+    const due = new Date(day(1) + "T00:00:00");
+    this.state.p[p.id] = { c: plainCard({ ...FSRS.createEmptyCard(due), due }), first: 0, tries: 0 };
+    this.state.keep = this.state.keep || {};
+    this.state.keep[p.id] = p;
+    this.mergeItems();
+    this.save();
+    return true;
+  }
+
   waiting() {
     const today = day();
     return this.items.map((p) => this.st(p)).filter((s) => s && s.c).map(dueDay).filter((d) => d > today).sort();
@@ -489,7 +551,9 @@ export function mergeProgress(local, remote) {
   state.log = [...(local.log || []), ...added].sort((a, b) => a.t - b.t);
   state.keep = { ...((remote && remote.keep) || {}), ...(local.keep || {}) };
   if (added.some((e) => e.pr)) state.rating = ratingFromLog(state.log);
-  return { state, taken, added: added.length };
+  const runs = ((local.sprint && local.sprint.runs) || []).length;
+  state.sprint = mergeSprint(local.sprint, remote && remote.sprint);  // extras step 24: the sprint's bests and runs
+  return { state, taken, added: added.length, runs: ((state.sprint && state.sprint.runs) || []).length - runs };
 }
 
 // What the phone sends to the laptop: the puzzles it reviewed after the laptop's copy (the published progress), as
@@ -508,7 +572,11 @@ export function syncPayload(state, laptop) {
       c.learning_steps || 0, c.reps || 0, c.lapses || 0, c.state || 0, minutes(c.last_review), e.first || 0, e.tries || 1]);
   }
   const l = (state.log || []).filter((e) => !known.has(answerKey(e))).map((e) => [e.id, e.t, e.r, e.f, e.g || 0, e.pr || 0, e.prd || 0]);
-  return { v: 1, p, l };
+  const out = { v: 1, p, l };
+  const sent = new Set((((laptop && laptop.sprint) || {}).runs || []).map((r) => r[0]));  // extras step 24
+  const runs = ((state.sprint && state.sprint.runs) || []).filter((r) => !sent.has(r[0]));
+  if (runs.length) out.s = { b: state.sprint.best || {}, r: runs };
+  return out;
 }
 
 export function payloadState(payload) {  // the phone's message back in the shape of a progress, for mergeProgress
@@ -518,7 +586,8 @@ export function payloadState(payload) {  // the phone's message back in the shap
       learning_steps: steps, reps, lapses, state: st, last_review: last ? new Date(last * 60000).toISOString() : undefined }, first, tries };
   }
   const log = (payload.l || []).map(([id, t, r, f, g, pr, prd]) => ({ id, t, d: dayOf(new Date(t)), r, f, g, ...(pr ? { pr, prd } : {}) }));
-  return { p, log };
+  const sprint = payload.s ? { best: payload.s.b || {}, runs: payload.s.r || [] } : null;  // extras step 24
+  return { p, log, sprint };
 }
 
 // The old progress (version 1: repeats after 1, 3 and 7 days) as FSRS cards. Each puzzle's answers in the log are

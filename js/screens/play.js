@@ -3,16 +3,19 @@
 // #play/save) uses the same board: a position of your own games, played to the end against base Maia-3 or Gojo bot,
 // with an optional clock; playout.js keeps the attempts and the schedule. The bot runs in its own process (app/bot.py);
 // the board sends your moves and draws its answers. The coach next to me (trainer step 22, app/play_coach.py) checks my
-// moves in normal games before they go to the bot.
+// moves in normal games before they go to the bot. The Maia ladder (extras step 15, ladder.js, app/ladder.py) is one more
+// opponent: base Maia-3 at 1100-1900, a win opens the next level; no coach and no pop quiz there, an optional clock.
 
 import * as api from "../api.js";
 import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board, kingSquare } from "../board.js";
+import { animMs } from "../look.js";
 import { apply, placement, position, reviewCard } from "../puzzles.js";
 import { markToday } from "../daily.js";
 import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
+import * as LD from "../ladder.js";
 import * as EG from "./endgames.js";
 
 let ctx = null;
@@ -30,9 +33,16 @@ let ticker = null;
 let coach = null;     // the coach's counts for the game on the board: { id, moves, stopped, back, big, pending, threat }
 let quiz = null;      // the pop quiz of the game on the board (trainer step 13): { id, count, active }
 let sent = null;      // my move, on the board before the server (and the coach) answered
+let landsAt = 0;      // when my move's slide ends (performance.now): the bot's answer waits for it, then PAUSE
+const PAUSE = 100;    // ms between my piece landing and his move (he answered while mine still slid: the user disliked it)
 const QUIZ_MAX = 2;   // quizzes a game
 const QUIZ_MARGIN = 5;  // a punishing move within this many points of Stockfish's is right (the puzzles')
 const QUIZ_HABIT = 0.25;  // how often a quiz is a habit question instead (when there is one for it)
+let ladder = null;      // the Maia ladder (extras step 15): { data: /api/ladder, last: the game just finished }
+let ladderGame = null;  // the ladder game on the board: { id, elo, clock, saved }
+// the ladder's clocks: only mine runs (the bot answers at once), as in the play-outs; style = the bot's time class
+// (base Maia-3 gets the same rating input in each, so it only names the game)
+const LADDER_CLOCKS = { off: [0, 0, "rapid"], "600+0": [600, 0, "rapid"], "180+2": [180, 2, "blitz"], "60+0": [60, 0, "bullet"] };
 
 export function leave() {
   EG.leave();
@@ -44,12 +54,14 @@ export function leave() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const trainer = () => view !== "game";
+const inLadder = () => Boolean(ladderGame && S && ladderGame.id === S.id);
 
 export async function render(main, context, sub) {
   ctx = context;
   view = PO.KINDS.includes(sub) || sub === "endgames" ? sub : "game";
   if (S && S.playout && !S.over && po && po.pos) view = po.pos.kind;  // a play-out still going: back to it
   if (S && S.playout !== trainer()) S = null;  // a finished game of the other view
+  if (!S || S.over) clock = null;  // a clock of a finished game (ladder or play-out) doesn't follow to the next screen
   const heading = view === "endgames" ? "eg.title" : trainer() ? "playout.title" : "play.title";
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("play.kicker")), el("h1", null, t(heading)))));
   if (api.PHONE) {
@@ -93,6 +105,8 @@ export async function render(main, context, sub) {
     await renderTrainer(panel);
     draw(false);  // the position and its choices while the bot wakes up
   } else {
+    if (!ladder) ladder = await api.get("/api/ladder").then((data) => ({ data, last: null })).catch(() => null);
+    if (!board) return;  // left Play meanwhile
     renderGameSetup(panel, bot);
     board.set({ fen: S ? S.board : undefined, last: S ? S.last : null });
   }
@@ -102,6 +116,7 @@ export async function render(main, context, sub) {
     if (!trainer()) {
       parts.info.append(t("play.ready", { model: info.fine_tuned || "–", book: n(info.book_positions) }), " ", helpButton("book"));
       drawScore(info.score);
+      if (parts.drawLadder) parts.drawLadder();  // the ladder's help gets the resign rule
       if (!S) parts.status.textContent = t("play.press_new");
       if (ctx.quizMe) { ctx.quizMe = false; if (!S || S.over) newGame(); }  // Today's "Quiz me" (trainer step 13)
     } else if (!S) parts.status.textContent = t("playout.press_start");
@@ -115,16 +130,17 @@ export async function render(main, context, sub) {
 function renderGameSetup(panel, bot) {
   const settings = ctx.state.settings.bot, tuned = ctx.state.tuned_bot;
   choice = choice || { mode: settings.opponent === "maia" || !bot.model ? "maia" : "fine", color: "white",
-    style: settings.style || tuned.style };
+    style: settings.style || tuned.style, level: null, clock: "off" };
   if (ctx.quizMe && bot.model) choice.mode = "fine";  // Today's "Quiz me": a game against Gojo bot
+  if (choice.mode === "ladder" && !ladder) choice.mode = "maia";
   const opponents = el("div", "opponents");
   const drawOpponents = () => {
-    opponents.replaceChildren(...["fine", "blind", "maia"].map((mode) => {
+    opponents.replaceChildren(...["fine", "blind", "maia", "ladder"].map((mode) => {
       const [title, line] = t("play.opponents." + mode, { model: bot.model || "?", elo: settings.maia_elo });
-      const disabled = mode !== "maia" && !bot.model;
+      const disabled = mode === "ladder" ? !ladder : mode !== "maia" && !bot.model;
       const card = el("button", { type: "button", class: "opponent", "aria-pressed": String(choice.mode === mode), disabled: disabled || null },
         el("b", null, title, mode === "blind" ? helpButton("blind") : null), el("span", null, line));
-      card.addEventListener("click", () => { choice.mode = mode; drawOpponents(); });
+      card.addEventListener("click", () => { choice.mode = mode; drawOpponents(); drawLadder(); });
       return card;
     }));
   };
@@ -132,24 +148,50 @@ function renderGameSetup(panel, bot) {
   // the choices, one big button, and the rest folded (the user on 2026-12-04: "too much"); during a game only the game
   // shows (draw() hides this), with "End the game" in it
   parts.newButton.classList.add("big");
-  const more = el("details", "play-more", el("summary", null, t("play.more")),
+  const coachRows = [
     el("div", "play-row", el("span", "lbl", t("play.coach.switch")),
       toggle((ctx.state.settings.training || {}).play_coach, (on) => ctx.saveSettings({ training: { play_coach: on } }).then(() => draw(false)).catch(() => {}),
         { "aria-label": t("play.coach.switch") }), helpButton("play_coach")),
     el("div", "play-row", el("span", "lbl", t("play.quiz.switch")),
       toggle((ctx.state.settings.training || {}).pop_quiz, (on) => ctx.saveSettings({ training: { pop_quiz: on } }).then(() => draw(false)).catch(() => {}),
-        { "aria-label": t("play.quiz.switch") }), helpButton("pop_quiz")),
-    parts.info);
+        { "aria-label": t("play.quiz.switch") }), helpButton("pop_quiz"))];
+  const noCoach = el("p", "fine", t("play.ladder.no_coach"));
+  const more = el("details", "play-more", el("summary", null, t("play.more")), ...coachRows, noCoach, parts.info);
+  const styleRow = el("div", "play-row", el("span", "lbl", t("play.style")),
+    seg(["bullet", "blitz", "rapid"].map((s) => [s, t("play.styles." + s)]), choice.style, (s) => (choice.style = s)));
+  const clockRow = el("div", "play-row", el("span", "lbl", t("play.ladder.clock"), " ", helpButton("ladder_clock")),
+    seg(Object.keys(LADDER_CLOCKS).map((c) => [c, t("play.ladder.clocks." + c)]), choice.clock, (c) => (choice.clock = c)));
+  parts.ladderBox = el("div");
+  // the ladder's parts show only when it's the opponent (and the style, the coach and the quiz hide)
+  parts.drawLadder = drawLadder;
+  function drawLadder() {
+    const on = choice.mode === "ladder" && Boolean(ladder);
+    parts.ladderBox.hidden = !on;
+    clockRow.hidden = !on;
+    styleRow.hidden = on;
+    noCoach.hidden = !on;
+    for (const row of coachRows) row.hidden = on;
+    if (parts.scoreCard) parts.scoreCard.hidden = on || Boolean(S && !S.over);  // the blind test's score
+    if (!on) { parts.newButton.textContent = t("play.new"); return; }
+    const data = ladder.data, open = (elo) => (data.levels.find((lv) => lv.elo === elo) || {}).open;
+    if (!open(choice.level)) choice.level = data.next || LD.LEVELS[LD.LEVELS.length - 1];
+    parts.newButton.textContent = t("play.ladder.start", { elo: choice.level });
+    const levels = (ctx.data && ctx.data.playout && ctx.data.playout.levels) || {};
+    parts.ladderBox.replaceChildren(LD.ladderBox({ data, level: choice.level, last: ladder.last,
+      onPick: (elo) => { choice.level = elo; ladder.last = null; drawLadder(); },
+      onLocked: (elo) => toast(t("play.ladder.locked", { elo })),
+      helpVars: { below: info && info.resign ? info.resign.below : 2, moves: info && info.resign ? info.resign.moves : 5,
+        bullet: levels.bullet || "–", blitz: levels.blitz || "–", rapid: levels.rapid || "–" } }));
+  }
   parts.setup = el("div", "card play-setup",
-    el("h3", null, t("play.opponent")), opponents,
+    el("h3", null, t("play.opponent")), opponents, parts.ladderBox,
     el("div", "play-row", el("span", "lbl", t("play.color")),
       seg(["white", "black", "random"].map((c) => [c, t("play.colors." + c)]), choice.color, (c) => (choice.color = c))),
-    el("div", "play-row", el("span", "lbl", t("play.style")),
-      seg(["bullet", "blitz", "rapid"].map((s) => [s, t("play.styles." + s)]), choice.style, (s) => (choice.style = s))),
-    parts.newButton, more);
+    styleRow, clockRow, parts.newButton, more);
   parts.scoreCard = el("div", "card", parts.score);
   panel.querySelector(".play-game").append(el("div", "pz-actions", parts.endButton));
   panel.append(parts.setup, parts.scoreCard);
+  drawLadder();
 }
 
 async function run(task) {
@@ -164,7 +206,14 @@ async function run(task) {
 function newGame() {
   run(async () => {
     guess = null;
-    S = await api.post("/api/play/new", { mode: choice.mode, color: choice.color, style: choice.style });
+    const onLadder = choice.mode === "ladder" && Boolean(ladder);
+    const [secs, inc, style] = LADDER_CLOCKS[choice.clock] || LADDER_CLOCKS.off;
+    // a ladder game: base Maia-3 at the picked level, resigning when lost (as in the play-outs)
+    S = await api.post("/api/play/new", onLadder ? { mode: "maia", elo: choice.level, color: choice.color, style, resign: true }
+      : { mode: choice.mode, color: choice.color, style: choice.style });
+    ladderGame = onLadder ? { id: S.id, elo: choice.level, clock: choice.clock, saved: false } : null;
+    clock = onLadder && secs ? { left: secs, inc, since: null } : null;
+    if (onLadder) ladder.last = null;
     draw(false);
     if (S.to_move === "bot") {
       await sleep(300);
@@ -192,9 +241,11 @@ function onMove(uci, { dropped } = {}) {
 }
 
 // My move is on the board, with its sound, the moment I make it. The board used to wait for the server and the coach's
-// check (0.1-0.5 s), then 250 ms more before asking the bot: his answer now shows as soon as it comes.
+// check (0.1-0.5 s), then 250 ms more before asking the bot: now he is asked at once and his move shows once mine has
+// landed, PAUSE later.
 function showMine(uci, dropped) {
   sent = uci;
+  landsAt = performance.now() + (dropped ? 0 : animMs());
   board.set({ fen: placement(apply(position(S.board), uci)), last: uci }, { animate: !dropped, sound: true });
   board.disable();
 }
@@ -209,7 +260,9 @@ function send(uci, dropped) {
     draw(false);  // my move is there already
     if (S.to_move === "bot") {
       const before = S.fen;
-      S = await api.post("/api/play/bot", { id: S.id });
+      const next = await api.post("/api/play/bot", { id: S.id });  // he thinks while my piece slides
+      await sleep(Math.max(0, landsAt + PAUSE - performance.now()));
+      S = next;
       draw(true);
       await maybeQuiz(before);
     }
@@ -221,7 +274,8 @@ function send(uci, dropped) {
 // Normal games against a bot (not the blind test, not a play-out): when the bot's move is a big mistake of a kind I often
 // make (app/play_coach.py), a card asks "What did he do wrong?" (the board waits) or "Find the move that punishes it"
 // (my next move is the answer). At most QUIZ_MAX a game; a wrong answer becomes a puzzle in Today.
-const quizOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).pop_quiz) && Boolean(S) && !S.over && !S.playout && S.mode !== "blind";
+const quizOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).pop_quiz) && Boolean(S) && !S.over && !S.playout && S.mode !== "blind"
+  && !inLadder();  // the ladder is a test (extras step 15)
 
 function quizGame() {
   if (!quiz || quiz.id !== S.id) quiz = { id: S.id, count: 0, active: null };
@@ -334,11 +388,12 @@ function endGame() {
 }
 
 // ---------------------------------------------------------------- the coach next to me (trainer step 22)
-// Normal games only: the play-outs count for their schedule (and the ladder, later, is a test too). Before my move goes
-// to the bot, the app's Stockfish checks it; a big mistake (20+ points of my winning chances) or a piece left hanging
-// brings the card "Sure?". "What does he threaten?" shows his best move if it were his turn. The counts per game are
-// saved for Progress (coach_games.json).
-const coachOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).play_coach) && Boolean(S) && !S.over && !S.playout;
+// Normal games only: the play-outs count for their schedule, and the ladder is a test. Before my move goes to the bot,
+// the app's Stockfish checks it; a big mistake (20+ points of my winning chances) or a piece left hanging brings the
+// card "Sure?". "What does he threaten?" shows his best move if it were his turn. The counts per game are saved for
+// Progress (coach_games.json).
+const coachOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).play_coach) && Boolean(S) && !S.over && !S.playout
+  && !inLadder();
 
 function coachGame() {
   if (!coach || coach.id !== S.id) coach = { id: S.id, moves: 0, stopped: 0, back: 0, big: 0, pending: null, threat: null };
@@ -462,10 +517,12 @@ function draw(animate) {
   parts.endButton.disabled = busy || !S || Boolean(S.over);
   const playing = Boolean(S && !S.over);
   if (parts.setup) parts.setup.hidden = playing;
-  if (parts.scoreCard) parts.scoreCard.hidden = playing;
+  if (parts.scoreCard) parts.scoreCard.hidden = playing || (choice && choice.mode === "ladder");
   parts.endButton.hidden = !playing;
+  runClock();
   if (trainer()) drawTrainer();
   if (!S) return;
+  if (S.over && inLadder() && !ladderGame.saved) saveLadder();
   const whiteToMove = S.turn ? S.turn === "white" : S.moves.length % 2 === 0;
   board.setFlip(S.user_color === "black");
   const c = coach && coach.id === S.id ? coach : null;
@@ -488,7 +545,8 @@ function draw(animate) {
   const style = t("play.styles." + S.style);
   const source = S.source && !S.playout ? " · " + (S.source === "book" ? t("play.from_book") : t("play.from_model")) : "";
   const name = S.bot === "hidden" ? t("play.hidden") : S.bot;
-  parts.who.textContent = (S.mode === "maia" ? t("play.who_maia", { bot: name }) : t("play.who", { bot: name, style })) + source;
+  parts.who.textContent = inLadder() ? t("play.ladder.who", { elo: ladderGame.elo })
+    : (S.mode === "maia" ? t("play.who_maia", { bot: name }) : t("play.who", { bot: name, style })) + source;
   const list = [], start = S.start_ply || 0;
   S.moves.forEach((san, i) => {
     const ply = start + i;  // half-moves from the start of the game
@@ -520,6 +578,24 @@ function drawAsk() {
     box.replaceChildren(el("p", "note", t("play.your_guess", { guess: guess === "fine" ? t("play.fine") : t("play.base") })),
       el("h3", null, t("play.q2")), buttons([[t("play.yes"), () => answer(true)], [t("play.no"), () => answer(false)]]));
   }
+}
+
+// A finished ladder game joins the log once (app/ladder.py); a first win at a level earns its badge and picks the next.
+async function saveLadder() {
+  const g = ladderGame;
+  g.saved = true;
+  const mine = S.user_color === "white" ? "1-0" : "0-1";
+  try {
+    const data = await api.post("/api/ladder", { id: g.id, elo: g.elo, color: S.user_color, result: S.over.result,
+      reason: S.over.reason, plies: S.moves.length, clock: g.clock });
+    const outcome = S.over.result === "1/2-1/2" ? "draw" : S.over.result === mine ? "win" : "loss";
+    const aborted = S.over.result === "*" && S.moves.length < 2;  // ended before it started: not logged (app/ladder.py)
+    ladder = { data, last: aborted ? null : { elo: g.elo, outcome, badge: data.new_badge } };
+    if (data.new_badge && data.next) choice.level = data.next;
+  } catch (error) {
+    toast(error.message, true);
+  }
+  if (parts && parts.drawLadder) parts.drawLadder();
 }
 
 function drawScore(score) {
@@ -592,16 +668,19 @@ function tickClock() {
   if (running && left <= 0) flag();
 }
 
-function drawTrainer() {
-  if (!po || !ctx.data || !ctx.data.playout) return;
-  const box = parts.trainer, pos = po.pos;
-  // the clock: it runs on my turns only
+// My clock (a play-out's, or a ladder game's): it runs on my turns only.
+function runClock() {
   if (clock && S && !S.over && S.to_move === "user" && !busy && clock.since == null) clock.since = performance.now();
   if (clock && (!S || S.over || S.to_move !== "user")) clock.since = null;
   clearInterval(ticker);
   ticker = clock && S && !S.over ? setInterval(tickClock, 200) : null;
   parts.clock.hidden = !clock;
   if (clock) tickClock();
+}
+
+function drawTrainer() {
+  if (!po || !ctx.data || !ctx.data.playout) return;
+  const box = parts.trainer, pos = po.pos;
   if (S && S.over && S.playout && po.playing && !po.result) {  // the play-out just ended: count it
     po.result = PO.record(po.state, pos, S.over, S.user_color, po.playing);
   }

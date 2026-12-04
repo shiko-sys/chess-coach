@@ -56,7 +56,7 @@ function modal(title, ...content) {
 
 // ---------------------------------------------------------------- on the phone: show the codes
 export async function showCodes(payload) {
-  if (!payload.p.length && !payload.l.length) {
+  if (!payload.p.length && !payload.l.length && !payload.s) {  // s: the puzzle sprint's runs (extras step 24)
     toast(t("psync.nothing"));
     return;
   }
@@ -106,8 +106,9 @@ export function readCodes(onMessage) {
     if (done) return;
     done = true;
     try {
-      const n = await onMessage(payload);
-      toast(t("psync.done", { n }));
+      const got = await onMessage(payload);  // the answers added, or { n, runs } with the puzzle sprint's runs
+      const counts = typeof got === "number" ? { n: got, runs: 0 } : got;
+      toast(t(counts.runs ? "psync.done_sprint" : "psync.done", counts));
       close();
     } catch (error) {
       done = false;

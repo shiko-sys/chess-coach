@@ -557,6 +557,50 @@
     "pop_habit": [
       "Habit question",
       "The right answer is one of your own numbers, as Review shows them: the share of your open blunders (your winning chances 20-80% before the move, all your games) that are this mistake type (Review > Mistakes), or your win rate in the games right after 2 losses in a row in that time class (Review > Habits). The other choices are that number moved by a few points (2, 5 or 10 at a time, smaller for a small number), so only one of them is true. A wrong answer comes back in Today on the same schedule as the puzzles."
+    ],
+    "ladder": [
+      "Maia ladder",
+      "Base Maia-3 plays like an ordinary player of each rating, on Lichess's scale (it learned from Lichess games): 1100, 1200 ... 1900. A win opens the next level and earns its badge (bronze, silver, gold); a draw doesn't. You can replay any level you've opened. He resigns when Stockfish gives him under {below}% winning chances {moves} turns in a row. No book, no coach, no pop quiz: just you and him. Your level on the same scale (the Maia-3 rating that predicts your moves best, an estimate): bullet {bullet}, blitz {blitz}, rapid {rapid}."
+    ],
+    "ladder_clock": [
+      "Clock",
+      "No clock: take your time. With a clock only yours runs (he answers at once), plus the increment after each of your moves; when it runs out you lose (a draw if he couldn't mate you)."
+    ],
+    "sprint": [
+      "Puzzle sprint",
+      "Lichess puzzles in a race. The first one is {below} points under your puzzle rating ({rating}), so about {start} (the easiest we keep are {floor}), and each one you solve makes the next {step} points harder. A miss keeps the next one as hard and costs {penalty} seconds; in \"3 mistakes and out\" there's no clock and the third miss ends the race. Your score is how many you solve, and your best for each race is kept (it travels between the phone and the laptop). The sprint never moves your puzzle rating or your repeats: only \"Add to my puzzles\" after a race puts a missed puzzle on your schedule, from tomorrow."
+    ],
+    "skills": [
+      "My skills",
+      "Each score is the share of your games (or puzzles) of the last {days} days where that skill held, so 100 means every time. The skills aren't on one scale: a lost game is much harder to save than a won one is to win, so look at each skill against itself (the dashed line: the {days} days before; and the trend by month) and against other players (under \"more\"). The time-class switch picks the games; the puzzle skills don't depend on it."
+    ],
+    "skill_openings": [
+      "Openings",
+      "The share of your games where you made no big mistake in the opening while the game was open (your winning chances between 20% and 80%), of the games with such moves. Under \"more\": big mistakes per 100 open moves next to players at your level and at your target level (Me vs others), and your repertoire."
+    ],
+    "skill_tactics": [
+      "Tactics",
+      "Two halves: the share of your games with no big mistake in the middlegame while the game was open, and your puzzle rating turned into the share of our Lichess puzzles you'd solve (each puzzle as a game against a player of its rating). The score is their average."
+    ],
+    "skill_calculation": [
+      "Calculation",
+      "From the calculation trainer in Today's puzzles: each of its 3 levels (2, 4 or 6 half-moves written before your move) is a third of the scale, filled by the share of first tries you got right at your level in the last 90 days."
+    ],
+    "skill_endgames": [
+      "Endgames",
+      "Of your games that reached 5 pieces or fewer with you to move, the share where you kept the tablebase's result (a win stayed a win, a draw stayed a draw). Without the tablebases: no big mistake in the endgame while it was open."
+    ],
+    "skill_converting": [
+      "Converting",
+      "Of your games where you were clearly winning (80% winning chances or more before one of your moves, about +3.8 pawns), the share you won."
+    ],
+    "skill_defending": [
+      "Defending",
+      "Of your games where you were clearly losing (20% winning chances or less before one of your moves), the share you saved: a draw or a win. It's always lower than converting: that's normal."
+    ],
+    "skill_time": [
+      "Time",
+      "The share of your games where you never had to start a move with under 10 seconds on your clock while the game was still open (winning chances 20-80%). Bullet makes this harder."
     ]
   },
   "today": {
@@ -819,6 +863,10 @@
       "maia": [
         "Base Maia-3",
         "Plays like an ordinary {elo} player"
+      ],
+      "ladder": [
+        "Maia ladder",
+        "9 levels, 1100 to 1900: beat one to open the next"
       ]
     },
     "color": "I play",
@@ -914,6 +962,35 @@
       "habit_right": "Right: {value}.",
       "habit_wrong": "Not quite: it's {value}.",
       "habit_later": "This question comes back in Today."
+    },
+    "ladder": {
+      "next": "Next: beat Maia {elo}",
+      "all_done": "All 9 badges: you climbed the whole ladder!",
+      "badges": "{won} of {all} badges",
+      "picked_won": "Maia {elo}: won {wins} of {games} · fastest win {moves} moves",
+      "picked_tries": "Maia {elo}: tries so far: {games} · draws: {draws}",
+      "picked_first": "Maia {elo}: your first try",
+      "locked": "Beat Maia {elo} first.",
+      "start": "Play Maia {elo}",
+      "clock": "Clock",
+      "clocks": {
+        "off": "No clock",
+        "600+0": "10 min",
+        "180+2": "3 + 2",
+        "60+0": "1 min"
+      },
+      "no_coach": "The coach and the pop quiz stay off in ladder games: it's a test.",
+      "who": "Opponent: Maia {elo} (ladder)",
+      "won_new": "New badge: Maia {elo}!",
+      "opened": "Maia {elo} is open now.",
+      "won_again": "You beat Maia {elo} again.",
+      "drew": "A draw with Maia {elo}: only a win opens the next level.",
+      "lost": "Maia {elo} won this time. Try again!",
+      "label": {
+        "won": "Maia {elo}: won",
+        "next": "Maia {elo}: open",
+        "locked": "Maia {elo}: locked"
+      }
     }
   },
   "playout": {
@@ -1232,7 +1309,8 @@
       "coach": "Your coach's notes",
       "puzzles": "Your puzzle progress",
       "compare": "You and other players",
-      "wrapped": "Your {year} in chess"
+      "wrapped": "Your {year} in chess",
+      "skills": "What you're good at, and what's next"
     },
     "tabs": {
       "ratings": "Ratings",
@@ -1240,7 +1318,8 @@
       "coach": "Coach's notes",
       "puzzles": "Puzzles",
       "compare": "Me vs others",
-      "wrapped": "Wrapped {year}"
+      "wrapped": "Wrapped {year}",
+      "skills": "My skills"
     },
     "trends_intro": "Each point counts your last 4 weeks up to that week, so one bad day doesn't swing it. The dashed line is your coach's goal.",
     "chart_blunders": "Big mistakes per 100 moves after the opening",
@@ -1348,7 +1427,8 @@
     "paste": "CC1:...",
     "add": "Add",
     "bad": "That isn't a message from the phone.",
-    "done": "Added {n} answers from the phone."
+    "done": "Added {n} answers from the phone.",
+    "done_sprint": "Added {n} answers and {runs} puzzle sprints from the phone."
   },
   "compare": {
     "none_title": "Not compared yet",
@@ -1616,5 +1696,104 @@
     "ex_title": "Who played what here",
     "ex_none": "No game in the explorer reached this position (it knows the first 20 moves).",
     "level": "Your level"
+  },
+  "sprint": {
+    "title": "Puzzle sprint",
+    "kicker": "Lichess puzzles against the clock",
+    "sub": "A race: how many can you solve?",
+    "best_any": "Your best: {n} solved",
+    "after_today": "Still in the mood? A puzzle sprint doesn't touch your rating or your repeats.",
+    "pick_title": "Pick a race",
+    "pick_sub": "The first puzzle is about {start}, and each one you solve makes the next {step} points harder.",
+    "modes": {
+      "3": "3 minutes",
+      "5": "5 minutes",
+      "lives": "3 mistakes and out"
+    },
+    "best": "Best: {n}",
+    "no_best": "Not tried yet",
+    "start": "Start the race",
+    "loading": "Picking puzzles…",
+    "none": "No Lichess puzzles for a sprint yet: lichess_data.bat downloads them.",
+    "rules_time": "A miss costs {penalty} seconds, and the next puzzle stays as hard. Your puzzle rating and your repeats don't change.",
+    "rules_lives": "No clock: the third miss ends the race, and after a miss the next puzzle stays as hard. Your puzzle rating and your repeats don't change.",
+    "time_left": "Time left",
+    "lives_left": "Mistakes left",
+    "solved": "Solved",
+    "solved_n": "solved",
+    "to_move": "{color} to move · puzzle rated {rating}",
+    "stop": "End the race",
+    "end": {
+      "time": "Time's up!",
+      "lives": "Three mistakes: race over",
+      "stop": "Race over",
+      "empty": "You've played every puzzle of this set"
+    },
+    "new_best": "New best!",
+    "old_best": "before: {n}",
+    "your_best": "Your best here: {n}",
+    "top": "Hardest solved",
+    "misses": "Misses",
+    "pace": "Seconds a puzzle",
+    "list": "Your race, puzzle by puzzle (tap one to see it):",
+    "add": "Add to my puzzles",
+    "add_all": "Add the {n} missed to my puzzles",
+    "added": "Added: it comes back tomorrow.",
+    "added_n": "Added {n}: they come back tomorrow.",
+    "added_already": "In your puzzles",
+    "again": "Race again",
+    "other": "Pick another race",
+    "you_played": "You played {move}; the move was {right}.",
+    "solved_it": "Solved in {s} seconds."
+  },
+  "skills": {
+    "intro": "Each score is the share of your games (or puzzles) of the last {days} days where that skill held: 100 means every time. The skills aren't on one scale (saving a lost game is rarer than winning a won one), so compare each one with itself over time, and with other players under \"more\".",
+    "title": "My skills",
+    "radar_sub": "{scope}, last {days} days; the dashed line is the {days} days before",
+    "best": "Strongest: {skill} {n}",
+    "worst": "To work on: {skill} {n}",
+    "list_title": "Your {n} skills",
+    "names": {
+      "openings": "Openings",
+      "tactics": "Tactics",
+      "calculation": "Calculation",
+      "endgames": "Endgames",
+      "converting": "Converting",
+      "defending": "Defending",
+      "time": "Time"
+    },
+    "line": {
+      "openings": "No big mistake in the opening in {p}% of your games ({k} of {n}).",
+      "tactics": "No big mistake in the middlegame in {p}% of your games ({k} of {n}); your puzzle rating counts too.",
+      "endgames": "You kept the tablebase result in {p}% of your games that reached 5 pieces or fewer ({k} of {n}).",
+      "endgames_blunders": "No big mistake in the endgame in {p}% of your games ({k} of {n}).",
+      "converting": "You won {p}% of your games where you were clearly winning ({k} of {n}).",
+      "defending": "You saved {p}% of your games where you were clearly losing: a draw or a win ({k} of {n}).",
+      "time": "In {p}% of your games you never had to move with under 10 seconds while the game was still open ({k} of {n}).",
+      "calculation": "Calculation trainer: level {level} of {max} ({n} half-moves written before your move).",
+      "calculation_none": "Not started yet: calculation puzzles come in Today's puzzles.",
+      "few": "Not enough games yet ({n}; a score needs {min})."
+    },
+    "more": {
+      "calculation": "{right} of {tries} right on the first try at {n} half-moves in the last {days} days.",
+      "puzzles": "Puzzle rating {r}: you'd solve about {p}% of our {count} Lichess puzzles.",
+      "no_rating": "No puzzle rating yet: it comes from the Lichess puzzles in Today's puzzles.",
+      "repertoire": "Your repertoire: {flagged} moves to fix; you left it in {left} of your last {checked} games ({days} days).",
+      "compare": "{metric} ({tc}): you {me}, your level {level}, the target {target}{unit}."
+    },
+    "show_more": "more",
+    "show_less": "less",
+    "delta_title": "Change since the 90 days before",
+    "go": {
+      "openings": "My repertoire",
+      "after": "After the opening",
+      "puzzles": "Today's puzzles",
+      "endgames": "Endgames",
+      "finish": "Finish the job",
+      "save": "Save the game",
+      "sprint": "Puzzle sprint"
+    },
+    "none_title": "Your skills come with the next update",
+    "none": "Update now (or wait for tonight's update) and this page fills in: one score per skill from your games and puzzles."
   }
 }

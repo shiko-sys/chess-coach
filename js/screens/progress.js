@@ -1,4 +1,5 @@
-// Progress: are you getting better? Ratings (results and rating over time), Trends (your big mistakes and the other
+// Progress: are you getting better? Ratings (results and rating over time), My skills (one score per skill, extras
+// step 25: screens/skills.js), Trends (your big mistakes and the other
 // tracked numbers week by week against your coach's goals), Coach's notes (the monthly notes and this week's note),
 // and Puzzles (your progress by theme and week, and the play-out trainer's week by week on the laptop).
 
@@ -10,8 +11,9 @@ import { CALC_DEPTHS, CALC_DOWN, CALC_UP, Trainer, addDays, calcLevel, day, isLe
 import * as PO from "../playout.js";
 import { loadCharts, scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
 import { drawWrapped } from "../wrapped.js";
+import * as SK from "./skills.js";
 
-const SUBS = ["ratings", "trends", "compare", "coach", "puzzles", "wrapped"];
+const SUBS = ["ratings", "skills", "trends", "compare", "coach", "puzzles", "wrapped"];
 let ctx = null;
 let charts = [];
 
@@ -39,6 +41,10 @@ export async function render(main, context, sub) {
   if (page === "puzzles") return drawPuzzles(content);
   if (page === "compare") return drawCompare(content);
   if (page === "wrapped") return drawWrapped(content, ctx.data);
+  if (page === "skills") {  // extras step 25: My skills (the time-class switch picks the games)
+    right.append(scopeSwitch(ctx, () => SK.draw(content, ctx)));
+    return SK.draw(content, ctx);
+  }
   if (page === "trends") {
     right.append(scopeSwitch(ctx, () => drawTrends(content)));
     return drawTrends(content);

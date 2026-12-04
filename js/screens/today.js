@@ -15,6 +15,7 @@ import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
 import { whyText } from "../why.js";
 import * as AN from "./analysis.js";
+import * as SP from "./sprint.js";
 
 let ctx = null;
 let trainer = null;
@@ -28,6 +29,7 @@ let keyHandler = null;
 let blindTimer = null;   // blind puzzles: the countdown until the pieces go
 
 export function leave() {
+  SP.leave();
   if (board) board.destroy();
   board = null;
   clearTimeout(timer);
@@ -72,6 +74,7 @@ export async function render(main, context, sub) {
   await getTrainer();
   refreshCount();
   if (sub === "puzzles") return renderPlayer(main);
+  if (sub === "sprint" && SP.available(ctx)) return SP.render(main, ctx, trainer);  // extras step 24
   renderOverview(main);
 }
 
@@ -245,7 +248,7 @@ function puzzlesCard() {
         t("puzzles.more", { n: Math.min(set.new_per_day, plan.unseen.length) })));
     }
   }
-  card.append(el("div", "pz", mini, info), syncRow(), blindRow());
+  card.append(el("div", "pz", mini, info), syncRow(), blindRow(), sprintRow());
   if (set.top_motif && ctx.data.motif_labels && ctx.data.motif_labels[set.top_motif]) {
     const motif = ctx.data.motif_labels[set.top_motif].toLowerCase();
     card.append(el("div", "pz-foot", el("span", "spark", "✦"),
@@ -261,6 +264,14 @@ function syncRow() {
     ? el("button", { class: "btn small", type: "button", onclick: () => showCodes(syncPayload(trainer.state, ctx.data.puzzle_progress)).catch((e) => toast(e.message, true)) }, t("psync.send"))
     : el("button", { class: "btn small", type: "button", onclick: () => readCodes(fromPhone) }, t("psync.get"));
   return el("div", "pz-sync", button, helpButton("psync"));
+}
+
+// Extras step 24: the puzzle sprint, a race with Lichess puzzles (it never moves the rating or the repeats).
+function sprintRow() {
+  if (!SP.available(ctx)) return null;
+  const best = SP.bestOf(trainer);
+  return el("div", "pz-sync", el("button", { class: "btn small", type: "button", onclick: () => ctx.go("today", "sprint") }, "⚡ " + t("sprint.title")),
+    el("span", "fine", best ? t("sprint.best_any", { n: n(best) }) : t("sprint.sub")), helpButton("sprint", SP.helpVars(trainer)));
 }
 
 // Blind puzzles (trainer step 16, built in step 21): the same switch as in Settings > Look, which also sets how often
@@ -291,7 +302,7 @@ async function fromPhone(payload) {
   await trainer.save();
   refreshCount();
   ctx.go("today");
-  return got.added;
+  return { n: got.added, runs: got.runs || 0 };  // the runs: the puzzle sprint's (extras step 24)
 }
 
 const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
@@ -834,7 +845,9 @@ function doneCard() {
   } else {
     out.push(el("p", "pz-note", t("puzzles.no_new")));
   }
-  out.push(el("div", "pz-actions", el("button", { class: "btn ghost", type: "button", onclick: () => ctx.go("today") }, t("puzzles.back"))));
+  if (SP.available(ctx)) out.push(el("p", "pz-note", t("sprint.after_today")));  // extras step 24
+  out.push(el("div", "pz-actions", SP.available(ctx) ? el("button", { class: "btn", type: "button", onclick: () => ctx.go("today", "sprint") }, "⚡ " + t("sprint.title")) : null,
+    el("button", { class: "btn ghost", type: "button", onclick: () => ctx.go("today") }, t("puzzles.back"))));
   return out;
 }
 
