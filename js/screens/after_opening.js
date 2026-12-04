@@ -9,6 +9,8 @@ import { openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { play as playSound } from "../sound.js";
 import * as AN from "./analysis.js";
+import { sharedTrainer } from "./today.js";
+import { XP } from "../cat.js";
 
 let ctx = null;
 let board = null;
@@ -100,6 +102,14 @@ function finish(uci) {
   board.disable();
   board.set(state);
   document.querySelector(".pz-panel").replaceChildren(...after(p));
+  if (uci) {  // extras step 17: a position's first answer of the day counts for the cat's XP (in the puzzle progress)
+    const a = answer;
+    sharedTrainer(ctx).then((tr) => {
+      if (!tr.answerOpening(p.id, a.right) || answer !== a) return;
+      const verdict = document.querySelector(".pz-panel .pz-verdict");
+      if (verdict) verdict.append(" ", el("b", "xp-gain", "+" + (a.right ? XP.opening_right : XP.opening_wrong) + " XP"));
+    }).catch(() => {});
+  }
 }
 
 function after(p) {

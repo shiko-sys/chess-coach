@@ -129,7 +129,10 @@
       "blind_every": "How often",
       "blind_one_in": "1 in {n}",
       "blind_secs": "The pieces stay",
-      "blind_s": "{n} s"
+      "blind_s": "{n} s",
+      "cat": "The cat",
+      "cat_hint": "A cat that grows with your training and reacts in Play and the puzzles. Each device has its own switch.",
+      "cat_on": "Show the cat"
     },
     "account": {
       "username": "chess.com username",
@@ -601,6 +604,34 @@
     "skill_time": [
       "Time",
       "The share of your games where you never had to start a move with under 10 seconds on your clock while the game was still open (winning chances 20-80%). Bullet makes this harder."
+    ],
+    "guess": [
+      "Guess the move",
+      "2200+ games (Lichess's Elite Database) that start with one of your openings: the winner's moves follow your repertoire for at least {book} half-moves. You play the winner's side: after your book, guess each of his moves. 3 points for his move, 2 when Stockfish rates yours as good (within 5 points of the best move's winning chances), 1 when it's playable (it costs less than 10 points: not a mistake), else 0. Short games that ended on the board come first. Your best per opening is kept."
+    ],
+    "scout": [
+      "Get ready for an opponent",
+      "Type any chess.com username: the app fetches their public games of the last 6 months from chess.com's free public API (the same one as yours), then a background job reads them and lets Stockfish check their newest 50 games. Everything is kept in your data folder (scout) and never goes to the phone site."
+    ],
+    "scout_openings": [
+      "Their openings",
+      "The opening families they played most as White and as Black in the last 6 months, with their score (a win = 1, a draw = ½). A weak spot needs 5+ games."
+    ],
+    "scout_when": [
+      "Results by time class and hour",
+      "Their score in each time class with their newest rating there, their games by hour of the day in your time zone (green: they score 55%+, red: 45% or less), and how their wins, losses and draws ended."
+    ],
+    "scout_mistakes": [
+      "Big mistakes by phase",
+      "Stockfish checked their newest {games} games (not daily), counted exactly like yours: a big mistake costs 15+ points of winning chances while the game is still open (20-80%). Per 100 such moves, by phase and time class, next to your rated games of the last year. It's a quick check (fewer nodes than your games get) of a few games: a small difference means little."
+    ],
+    "scout_lines": [
+      "What to play",
+      "Your repertoire against them: from the start, your move where you have one (the one you play most, or the fix you chose in My repertoire), and their most played moves when they have that color (3+ games and a quarter of their games there). A line stops where your repertoire ends or they rarely get further."
+    ],
+    "cat": [
+      "Your cat",
+      "It grows with the XP of your training: a puzzle right 10 (wrong or \"show the answer\" 2), a puzzle solved in the sprint 3, After the opening's quiz 6 (wrong 2, once a position a day), a play-out 5 (+20 when you win or save it), a pop quiz or habit question 10 (wrong 2), a Maia ladder game 5 (+25 for a win, +50 for a new badge), guess the move 2 + the game's points, an endgame try 5 (+20 when done), a game of 10+ moves with the coach 10, a player scouted 10. The XP is counted again from your logs every time, so the laptop and the phone agree after a sync. It grows at 150, 500, 1,500, 4,000 and 10,000 XP, dozes off after {sleepy} days without training, and throws a party at {party} days in a row. In Play and the puzzles it cheers a good find and gasps at a big mistake. Settings > Look turns it off."
     ]
   },
   "today": {
@@ -1056,7 +1087,9 @@
       "best": "Your best moves",
       "habits": "Your habits",
       "after": "After the opening",
-      "analysis": "Analysis board"
+      "analysis": "Analysis board",
+      "guess": "Play like the strong players",
+      "scout": "Get ready for an opponent"
     },
     "tabs": {
       "games": "My games",
@@ -1065,7 +1098,9 @@
       "best": "Best moves",
       "habits": "Habits",
       "after": "After the opening",
-      "analysis": "Analysis board"
+      "analysis": "Analysis board",
+      "guess": "Guess the move",
+      "scout": "Get ready"
     },
     "scope": "Time control",
     "all_results": "All results",
@@ -1795,5 +1830,138 @@
     },
     "none_title": "Your skills come with the next update",
     "none": "Update now (or wait for tonight's update) and this page fills in: one score per skill from your games and puzzles."
+  },
+  "guess": {
+    "title": "Guess the move",
+    "sub": "2200+ games in your own openings, from the winner's side: after your book, guess each of his moves.",
+    "teaser": "Strong players' games in your openings: guess the winner's moves.",
+    "open": "Guess the move",
+    "next": "Next game",
+    "next_line": "{opening}, {color}: {n} moves to guess",
+    "openings": "Your openings",
+    "row": "{n} games · {played} played",
+    "best": "best {p}",
+    "no_best": "not played yet",
+    "play": "Play",
+    "as": {
+      "white": "as White",
+      "black": "as Black"
+    },
+    "players": "White {white} · Black {black} · {result} · {date}",
+    "book": "Your book:",
+    "prompt": "Move {n}: what would {color} play?",
+    "judging": "Stockfish is judging…",
+    "score": "Your points",
+    "most": "Most possible",
+    "of_most": "of {most}",
+    "his": "{move}: his move! +3",
+    "good": "Your {move}: good, +2. He played {his}.",
+    "playable": "Your {move}: playable, +1. He played {his}; Stockfish's best: {best}.",
+    "bad": "Your {move}: 0 points. He played {his}; Stockfish's best: {best}.",
+    "shown": "He played {his}. 0 points.",
+    "show": "Show his move",
+    "back": "← All openings",
+    "end_complete": "He won: the game ended here ({result}).",
+    "end_cut": "That's all we have: the database keeps the first 20 moves of each game.",
+    "total": "You scored {p} of {most} ({pct}).",
+    "new_best": "New best for {opening}!",
+    "your_best": "Your best for {opening}: {p}",
+    "none_title": "No games to guess yet",
+    "none": "Guess the move needs the 2200+ games (lichess_data.bat) and a repertoire (3+ games in your openings); the games come with the update."
+  },
+  "scout": {
+    "title": "Get ready for an opponent",
+    "sub": "Type their chess.com username: their games of the last 6 months, what they play, and what to play against them.",
+    "placeholder": "Their chess.com username",
+    "go": "Scout them",
+    "checking": "Checking…",
+    "failed": "The scout stopped.",
+    "running": "Scouting {user}…",
+    "step_fetch": "Their games from chess.com: month {done} of {total}",
+    "step_summary": "Reading what they play",
+    "step_sf": "Stockfish on their newest games: {done} of {total} positions",
+    "keeps_going": "It keeps going if you leave this page.",
+    "saved": "Scouted before:",
+    "head_sub": "{n} games from {from} to {to} (read {when})",
+    "as_white": "As White",
+    "as_black": "As Black",
+    "wdl": "{w} won, {d} drawn, {l} lost",
+    "their_best": "Their best: {opening} {color}, {p}% in {n} games",
+    "their_worst": "Their weak spot: {opening} {color}, {p}% in {n} games",
+    "lose_on_time": "They lose on time in {p}% of their losses: keep the clock ticking.",
+    "openings": "Their openings (their score)",
+    "when": "Results by time class and hour",
+    "class_line": "{n} games · {p}% ({w} won, {d} drawn, {l} lost)",
+    "rating": "rating {r}",
+    "hour_title": "{h}:00 · {n} games · {p}%",
+    "by_hour": "Games by hour (your time; green = they score well, red = badly)",
+    "ends_win": "Their wins end by:",
+    "ends_loss": "Their losses end by:",
+    "ends_draw": "Their draws end by:",
+    "reasons": {
+      "checkmate": "checkmate",
+      "resignation": "resignation",
+      "timeout": "time",
+      "abandonment": "abandonment",
+      "agreement": "agreement",
+      "repetition": "repetition",
+      "stalemate": "stalemate",
+      "insufficient_material": "too little to mate",
+      "50_move_rule": "the 50-move rule",
+      "timeout_vs_insufficient_material": "time, with too little to mate"
+    },
+    "mistakes": "Big mistakes by phase: them and you",
+    "checking_games": "Stockfish is checking their newest games: this card fills in when it's done.",
+    "no_check": "Their games haven't been checked by Stockfish (the scout stopped before): scout them again.",
+    "their_games": "their {n} games",
+    "per100": "Per 100 open moves",
+    "them": "Them",
+    "me": "You",
+    "check_note": "Their newest {games} games, {positions} positions, Stockfish at {nodes} nodes each (a quick check); you: your rated games of the last year. Bold red: they make clearly more big mistakes there than you.",
+    "what_to_play": "What to play",
+    "me_as_white": "You as White",
+    "me_as_black": "You as Black",
+    "no_lines": "Your repertoire and their games don't meet here.",
+    "ply_me": "your move: {n} of your games, you score {p}%",
+    "ply_them": "their move in {n} games ({share}% there), they score {p}%",
+    "end_mine": "← your repertoire ends here",
+    "end_theirs": "← they rarely get further",
+    "end_deep": "",
+    "lines_note": "Bold: your repertoire's move (✓ = the fix you chose); the rest: their most played moves, with how often they play them there."
+  },
+  "cat": {
+    "stages": [
+      "Kitten",
+      "Curious cat",
+      "Clever cat",
+      "Club cat",
+      "Master cat",
+      "Grandmaster cat"
+    ],
+    "say": {
+      "grew": "Your cat grew: {name}!",
+      "sleepy": "Zzz… {n} days without chess. One puzzle wakes me up.",
+      "party": "{n} days in a row! Keep it going.",
+      "happy": "+{xp} XP today. Nice work.",
+      "idle": "Ready when you are: puzzles give the most XP.",
+      "new": "Hi! Train a little and I'll grow."
+    },
+    "level": "{name} · {xp} XP",
+    "to_next": "{n} XP to {name}",
+    "more": "Your cat: where its XP comes from",
+    "recent": "Today +{today} XP · this week +{week} XP",
+    "none": "No XP yet: solve a puzzle and I'll grow.",
+    "sources": {
+      "puzzles": "Puzzles",
+      "sprint": "Puzzle sprint",
+      "opening": "After the opening",
+      "playout": "Play-outs",
+      "quiz": "Pop quiz",
+      "ladder": "Maia ladder",
+      "guess": "Guess the move",
+      "endgame": "Endgames",
+      "coach": "Coach next to me",
+      "scout": "Get ready"
+    }
   }
 }

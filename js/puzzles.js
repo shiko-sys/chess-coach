@@ -30,7 +30,7 @@ const FAST_SECONDS = 10;         // a repeat solved this fast was easy
 export const START_RATING = { r: 1500, rd: 350, vol: 0.06, n: 0 };
 const two = (h) => String(h).padStart(2, "0");
 
-const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+export const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 export function day(offset = 0) {
   const d = new Date();
@@ -234,7 +234,28 @@ export function apply(pos, uci) {
 
 // ---------------------------------------------------------------- the trainer: today's plan and the answers
 function emptyState() {
-  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, freshCa: 0, extra: 0, log: [], keep: {}, rating: null, sprint: null };
+  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, freshCa: 0, extra: 0, log: [], keep: {}, rating: null, sprint: null,
+    ao: [], past: {} };  // extras step 17: After the opening's answers, and what the days older than the log held
+}
+
+// Answers older than LOG_DAYS leave the log, but what they were stays, per day: past[day] = [answers, right, After the
+// opening right, After the opening wrong], so the cat's XP (cat.js) and the chess-days calendar never go down. For a
+// day both devices know, the bigger counts win (never added: the same answers may be in both).
+export const maxDay = (a, b) => [0, 1, 2, 3].map((i) => Math.max((a || [])[i] || 0, (b || [])[i] || 0));
+function prune(state) {
+  const oldest = day(-LOG_DAYS), gone = {}, seen = new Set();
+  const box = (d) => gone[d] || (gone[d] = [0, 0, 0, 0]);
+  for (const e of state.log || []) if (e.d < oldest) { const g = box(e.d); g[0] += 1; g[1] += e.r ? 1 : 0; }
+  for (const [t, id, r] of state.ao || []) {
+    const d = dayOf(new Date(t));
+    if (d >= oldest || seen.has(d + "|" + id)) continue;  // a position counts once a day
+    seen.add(d + "|" + id);
+    box(d)[r ? 2 : 3] += 1;
+  }
+  state.past = { ...(state.past || {}) };
+  for (const [d, g] of Object.entries(gone)) state.past[d] = maxDay(state.past[d], g);
+  state.log = (state.log || []).filter((e) => e.d >= oldest);
+  state.ao = (state.ao || []).filter(([t]) => dayOf(new Date(t)) >= oldest);
 }
 
 const isLichess = (id) => id.startsWith("lichess:");
@@ -474,8 +495,7 @@ export class Trainer {
       rating = { before: old, after: this.state.rating };
       Object.assign(entry, { pr: p.rating, prd: p.rd || 80 });
     }
-    const oldest = day(-LOG_DAYS);
-    this.state.log = (this.state.log || []).filter((e) => e.d >= oldest);
+    prune(this.state);
     this.state.log.push(entry);
     if (calc && !before) this.mergeItems();  // it joins the puzzles tried
     this.save();
@@ -486,6 +506,17 @@ export class Trainer {
   moreToday() {
     this.state.extra = (this.state.extra || 0) + this.set.new_per_day;
     this.save();
+  }
+
+  // Extras step 17: After the opening's quiz (Review) counts for the cat's XP. A position's first answer of the day
+  // joins state.ao as [time, id, right]; true when it counted.
+  answerOpening(id, right) {
+    const today = day();
+    if ((this.state.ao || []).some(([t, i]) => i === id && dayOf(new Date(t)) === today)) return false;
+    prune(this.state);
+    this.state.ao.push([Date.now(), id, right ? 1 : 0]);
+    this.save();
+    return true;
   }
 
   // ---------------------------------------------------------------- the puzzle sprint (extras step 24)
@@ -553,7 +584,12 @@ export function mergeProgress(local, remote) {
   if (added.some((e) => e.pr)) state.rating = ratingFromLog(state.log);
   const runs = ((local.sprint && local.sprint.runs) || []).length;
   state.sprint = mergeSprint(local.sprint, remote && remote.sprint);  // extras step 24: the sprint's bests and runs
-  return { state, taken, added: added.length, runs: ((state.sprint && state.sprint.runs) || []).length - runs };
+  const aoKey = (a) => a[0] + "|" + a[1], haveAo = new Set((local.ao || []).map(aoKey));  // extras step 17
+  const newAo = ((remote && remote.ao) || []).filter((a) => !haveAo.has(aoKey(a)));
+  state.ao = [...(local.ao || []), ...newAo].sort((a, b) => a[0] - b[0]);
+  state.past = { ...(local.past || {}) };
+  for (const [d, g] of Object.entries((remote && remote.past) || {})) state.past[d] = maxDay(state.past[d], g);
+  return { state, taken, added: added.length, ao: newAo.length, runs: ((state.sprint && state.sprint.runs) || []).length - runs };
 }
 
 // What the phone sends to the laptop: the puzzles it reviewed after the laptop's copy (the published progress), as
@@ -576,6 +612,9 @@ export function syncPayload(state, laptop) {
   const sent = new Set((((laptop && laptop.sprint) || {}).runs || []).map((r) => r[0]));  // extras step 24
   const runs = ((state.sprint && state.sprint.runs) || []).filter((r) => !sent.has(r[0]));
   if (runs.length) out.s = { b: state.sprint.best || {}, r: runs };
+  const sentAo = new Set(((laptop && laptop.ao) || []).map((a) => a[0] + "|" + a[1]));  // extras step 17
+  const ao = (state.ao || []).filter((a) => !sentAo.has(a[0] + "|" + a[1]));
+  if (ao.length) out.a = ao;
   return out;
 }
 
@@ -587,7 +626,7 @@ export function payloadState(payload) {  // the phone's message back in the shap
   }
   const log = (payload.l || []).map(([id, t, r, f, g, pr, prd]) => ({ id, t, d: dayOf(new Date(t)), r, f, g, ...(pr ? { pr, prd } : {}) }));
   const sprint = payload.s ? { best: payload.s.b || {}, runs: payload.s.r || [] } : null;  // extras step 24
-  return { p, log, sprint };
+  return { p, log, sprint, ao: payload.a || [] };  // ao: After the opening's answers (extras step 17)
 }
 
 // The old progress (version 1: repeats after 1, 3 and 7 days) as FSRS cards. Each puzzle's answers in the log are

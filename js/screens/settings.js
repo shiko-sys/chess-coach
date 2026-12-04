@@ -8,6 +8,7 @@ import { applyLook, ARROWS, BOARDS, HIGHLIGHTS, look, PIECE_SETS, pieceUrl } fro
 import { Board } from "../board.js";
 import { play as playSound } from "../sound.js";
 import { updatePanel } from "../update.js";
+import { PARTY_STREAK, SLEEPY_DAYS } from "../cat.js";
 
 const PAGES = api.PHONE ? ["look", "language", "licenses"] : ["look", "account", "analysis", "bot", "data", "phone", "language", "licenses"];
 const DEPTHS = [["fast", 100_000], ["normal", 200_000], ["deep", 500_000], ["max", 1_000_000]];
@@ -122,7 +123,11 @@ function lookPage(body) {
       el("div", "row", el("span", null, t("settings.look.blind_every")),
         seg([3, 5, 10].map((v) => [v, t("settings.look.blind_one_in", { n: v })]), L.blind_every, (v) => changeLook("blind_every", v))),
       el("div", "row", el("span", null, t("settings.look.blind_secs")),
-        seg([10, 5, 3, 1].map((v) => [v, t("settings.look.blind_s", { n: v })]), L.blind_secs, (v) => changeLook("blind_secs", v)))));
+        seg([10, 5, 3, 1].map((v) => [v, t("settings.look.blind_s", { n: v })]), L.blind_secs, (v) => changeLook("blind_secs", v)))),
+    // the cat (extras step 17): on this device or not
+    el("div", "group", el("h3", null, t("settings.look.cat"), helpButton("cat", { sleepy: SLEEPY_DAYS, party: PARTY_STREAK })),
+      el("p", "hint", t("settings.look.cat_hint")),
+      el("div", "row", el("span", null, t("settings.look.cat_on")), toggle(L.cat, (v) => changeLook("cat", v)))));
   const preview = el("aside", "preview");
   const play = el("button", { class: "btn small", type: "button" }, t("settings.look.play_move"));
   body.append(el("div", "look", controls, preview));

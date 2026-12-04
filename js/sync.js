@@ -56,7 +56,7 @@ function modal(title, ...content) {
 
 // ---------------------------------------------------------------- on the phone: show the codes
 export async function showCodes(payload) {
-  if (!payload.p.length && !payload.l.length && !payload.s) {  // s: the puzzle sprint's runs (extras step 24)
+  if (!payload.p.length && !payload.l.length && !payload.s && !payload.a) {  // s: the sprint's runs (24), a: After the opening (17)
     toast(t("psync.nothing"));
     return;
   }

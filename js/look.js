@@ -3,7 +3,8 @@
 
 export const DEFAULT_LOOK = { theme: "dark", board: "classic", pieces: "cburnett", last: "sun", sel: "sun", arrow: "green",
   speed: "normal", sound: true, volume: 0.6, coords: true, dots: true,
-  blind: false, blind_every: 5, blind_secs: 10 };  // the same as chess_coach/profile.py (blind puzzles: trainer step 21)
+  blind: false, blind_every: 5, blind_secs: 10,  // the same as chess_coach/profile.py (blind puzzles: trainer step 21)
+  cat: true };  // the cat mascot (extras step 17)
 
 // [id, light square, dark square]: the app's own colors.
 export const BOARDS = [

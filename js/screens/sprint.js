@@ -12,7 +12,8 @@ import { t } from "../i18n.js";
 import { Board, START_FEN } from "../board.js";
 import { apply, bestLine, finishLine, numbered, placement, SPRINT, sprintPick, sprintStart, startPuzzle } from "../puzzles.js";
 import { look, SPEEDS } from "../look.js";
-import { play as playSound } from "../sound.js";
+import { beatDrop, HARD_PUZZLE, play as playSound } from "../sound.js";
+import { face, grew, laptopXp, reactRow, XP, xpInfo } from "../cat.js";
 
 const MODE_KEY = "chess-coach-sprint-mode";  // the way to play picked last, in this browser
 const MISS_MS = 1300;                        // a miss shows the right move this long (the clock waits)
@@ -21,6 +22,7 @@ let ctx = null, trainer = null, board = null, panel = null, boardBox = null;
 let S = null;          // the run: { mode, secs, items, used, start, solved, missed, top, results, ... }
 let tick = 0, wait = 0, keyHandler = null;
 let mode = "3";
+let cat = null, laptop = null;  // extras step 17: the cat next to the race (cat.js), and the laptop's part of its XP
 
 // The sprint needs Lichess puzzles: the laptop's download (this week's set shows it's there), the phone's set.
 export function available(context) {
@@ -58,6 +60,8 @@ export function render(main, context, tr) {
   panel = el("div", "card pz-panel sp-panel");
   main.append(el("div", "pz-layout", boardBox, panel));
   board = new Board(boardBox);
+  cat = null;
+  laptopXp(ctx).then((x) => { laptop = x; if (cat) cat.stage(xpInfo(trainer.state, laptop).stage); }).catch(() => {});
   keyHandler = (event) => {
     if (!S || !S.view || (event.target.closest && event.target.closest("input, select, textarea"))) return;
     if (event.key === "ArrowLeft") { showAt(S.view, S.view.at - 1); event.preventDefault(); }
@@ -189,8 +193,11 @@ function onMove(uci, { dropped } = {}) {
   S.results.push({ p: c.p, right: true, secs: (Date.now() - c.t0) / 1000 });
   S.solved += 1;
   S.top = Math.max(S.top, c.p.rating);
-  playSound("end");
+  const hard = c.p.rating >= trainer.rating().r + HARD_PUZZLE;  // extras step 18: 200+ above my puzzle rating
+  if (hard) beatDrop();
+  else playSound("end");
   flash("good");
+  if (cat) cat.mood(hard ? "party" : "happy", hard ? 1500 : 900);
   drawStatus();
   clearTimeout(wait);
   wait = setTimeout(nextPuzzle, landMs());
@@ -207,6 +214,7 @@ function miss(c, was, uci) {
   board.set({ fen: placement(was), last: null, arrows: [arrow(uci, "bad", true), arrow(best[0])] });
   playSound("move");
   flash("bad");
+  if (cat) cat.mood("shocked", 1200);
   drawStatus();
   const out = S.secs ? S.endAt - S.pausedAt <= 0 : S.missed >= SPRINT.lives;
   clearTimeout(wait);
@@ -227,8 +235,9 @@ function flash(kind) {
 
 function drawRun() {
   const stop = el("button", { class: "btn ghost small", type: "button", onclick: () => endRun("stop") }, t("sprint.stop"));
+  cat = look().cat ? face(xpInfo(trainer.state, laptop).stage) : null;  // it cheers each solve, gasps at each miss
   panel.replaceChildren(
-    el("div", "sp-top", el("span", "chip accent", "⚡ " + t("sprint.modes." + S.mode)), helpButton("sprint", helpVars(trainer))),
+    el("div", "sp-top", el("span", "chip accent", "⚡ " + t("sprint.modes." + S.mode)), cat ? cat.el : null, helpButton("sprint", helpVars(trainer))),
     el("div", "sp-race",
       el("div", "sp-gauge", el("span", "lbl", t(S.secs ? "sprint.time_left" : "sprint.lives_left")), el("div", "sp-clock")),
       el("div", "sp-gauge", el("span", "lbl", t("sprint.solved")), el("div", "sp-score big-num"))),
@@ -287,6 +296,7 @@ function drawDone() {
   const out = [
     el("div", "sp-top", el("span", "chip accent", "⚡ " + t("sprint.modes." + S.mode)), helpButton("sprint", helpVars(trainer))),
     el("p", "pz-verdict " + (best ? "good" : ""), t("sprint.end." + S.why)),
+    ...catDone(best),
     el("div", "big-num", n(S.solved), el("small", null, t("sprint.solved_n"))),
     best ? el("p", "sp-best", "★ " + t("sprint.new_best") + (old ? " · " + t("sprint.old_best", { n: n(old[1]) }) : ""))
       : el("p", "pz-note", mine ? t("sprint.your_best", { n: n(mine[1]) }) : ""),
@@ -313,6 +323,16 @@ function drawDone() {
     board.setFlip(false);
     board.set({ fen: START_FEN });
   }
+}
+
+// Extras step 17: the cat after the run, with the XP the solved puzzles brought (once: drawDone runs again on a click).
+function catDone(best) {
+  if (!look().cat || !S.solved) return [];
+  if (!S.cat) {
+    const info = xpInfo(trainer.state, laptop);
+    S.cat = { stage: info.stage, grewTo: grew(info) ? info.stage : null };
+  }
+  return [reactRow(S.cat.stage, best ? "party" : "happy", S.solved * XP.sprint_solved, S.cat.grewTo)];
 }
 
 function again() {  // the same way to play, at once

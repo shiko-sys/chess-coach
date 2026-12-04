@@ -11,6 +11,8 @@ import * as AN from "./analysis.js";
 import * as AO from "./after_opening.js";
 import * as EX from "./explorer.js";
 import * as REP from "./repertoire.js";
+import * as GU from "./guess.js";
+import * as SC from "./scout.js";
 import { Board } from "../board.js";
 import { scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
 import { markToday } from "../daily.js";
@@ -18,7 +20,7 @@ import { markToday } from "../daily.js";
 // How a game ended ("timeout"), in the app's language; chess.com's own word when there is no text for it.
 const endWord = (end) => (!end ? "" : has("review.ends." + end) ? t("review.ends." + end) : end);
 
-const SUBS = api.PHONE ? ["mistakes", "openings", "after", "best", "habits"] : ["games", "mistakes", "openings", "after", "best", "habits", "analysis"];
+const SUBS = api.PHONE ? ["mistakes", "openings", "after", "best", "habits"] : ["games", "mistakes", "openings", "after", "guess", "scout", "best", "habits", "analysis"];
 const SECTIONS = {
   mistakes: [["mistakes"], ["renderAccuracy", "renderPhases", "renderClock", "renderMotifs"]],
   openings: [["openings"], ["renderOpenings", "renderDrops"]],
@@ -35,6 +37,8 @@ let at = 0;        // how many of its moves are on the board
 
 export function leave() {
   AN.leave();
+  GU.leave();
+  SC.leave();
   AO.leave();
   EX.leave();
   if (board) board.destroy();
@@ -63,6 +67,8 @@ export async function render(main, context, sub) {
     return drawGames(content);
   }
   if (page === "after") return AO.draw(content, ctx);  // trainer step 9: its own data, no time-class switch
+  if (page === "guess") return GU.draw(content, ctx);  // extras step 26: guess the move in strong games (laptop)
+  if (page === "scout") return SC.draw(content, ctx);  // extras step 27: get ready for an opponent (laptop)
   if (page === "analysis") {  // trainer step 23: the switch picks my games for the explorer's "You"
     right.append(scopeSwitch(ctx, () => AN.refresh()));
     return AN.draw(content, ctx);
@@ -71,7 +77,8 @@ export async function render(main, context, sub) {
   if (page === "openings" && !api.PHONE) {  // trainer steps 19-20: the opening explorer and my repertoire (laptop only)
     const explorer = el("div"), repertoire = el("div");
     sections = el("div");
-    content.append(explorer, repertoire, sections);
+    const guess = GU.teaser(ctx);  // extras step 26: strong games in my openings
+    content.append(explorer, repertoire, ...(guess ? [guess] : []), sections);
     EX.draw(explorer, ctx);
     REP.draw(repertoire, ctx, EX.show);
   }

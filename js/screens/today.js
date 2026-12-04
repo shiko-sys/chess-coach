@@ -11,11 +11,12 @@ import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel,
   placement, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
 import { look } from "../look.js";
 import { readCodes, showCodes } from "../sync.js";
-import { play as playSound } from "../sound.js";
+import { beatDrop, HARD_PUZZLE, play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
 import { whyText } from "../why.js";
 import * as AN from "./analysis.js";
 import * as SP from "./sprint.js";
+import { grew, laptopXp, reactRow, todayRow, XP, xpInfo } from "../cat.js";
 
 let ctx = null;
 let trainer = null;
@@ -27,6 +28,8 @@ let timer = null;
 let lastAt = 0;
 let keyHandler = null;
 let blindTimer = null;   // blind puzzles: the countdown until the pieces go
+let laptop = null;       // extras step 17: the cat's XP from the laptop-only trainers (cat.js laptopXp)
+let xp = null;           // and everything the cat shows (cat.js xpInfo)
 
 export function leave() {
   SP.leave();
@@ -73,6 +76,8 @@ export async function render(main, context, sub) {
   }
   await getTrainer();
   refreshCount();
+  laptop = await laptopXp(ctx);
+  xp = xpInfo(trainer.state, laptop);
   if (sub === "puzzles") return renderPlayer(main);
   if (sub === "sprint" && SP.available(ctx)) return SP.render(main, ctx, trainer);  // extras step 24
   renderOverview(main);
@@ -134,7 +139,7 @@ function stepsCard() {
     api.PHONE ? null : { key: "play", done: Boolean(did.played), go: () => ctx.go("play"), sub: t("today.steps.play_sub") },
     { key: "review", done: Boolean(did.reviewed), go: () => ctx.go("review", api.PHONE ? "mistakes" : "games"), sub: t("today.steps.review_sub") },
   ].filter(Boolean);
-  const next = steps.find((s) => !s.done), days = streak();
+  const next = steps.find((s) => !s.done), days = xp.streak;  // days in a row with any training (the cat counts them)
   const card = el("article", "card steps" + (next ? "" : " all-done"));
   card.append(el("div", "steps-head",
     el("div", null, el("h2", null, next ? t("today.steps.title", { n: steps.length }) : t("today.steps.all_done")),
@@ -145,15 +150,8 @@ function stepsCard() {
     el("div", "step-text", el("b", null, t("today.steps." + s.key)), el("span", null, s.sub)),
     el("button", { class: "btn" + (s === next ? " primary" : ""), type: "button", onclick: s.go },
       s === next ? t("today.steps.start") : s.done ? t("today.steps.again") : t("today.steps.go"))))));
+  if (look().cat) card.append(todayRow(xp, grew(xp)));  // extras step 17: the cat, its XP and its stage
   return card;
-}
-
-// Days in a row with puzzles answered, up to today (or up to yesterday while today's aren't started).
-function streak() {
-  const days = new Set((trainer.state.log || []).map((e) => e.d));
-  let i = days.has(day()) ? 0 : -1, count = 0;
-  while (days.has(day(i))) { count += 1; i -= 1; }
-  return count;
 }
 
 // Trainer step 13: a habit question missed in Play's pop quiz comes back here when its FSRS card is due
@@ -175,7 +173,7 @@ function habitCard() {
       helpButton("pop_habit"));
     const pick = (choice) => {
       const right = choice === h.right, next = reviewCard(cards[id].c, right);
-      api.post("/api/coach/habits", { id, card: next }).catch(() => {});
+      api.post("/api/coach/habits", { id, card: next, right }).catch(() => {});  // right: the answer counts for the cat
       card.replaceChildren(head, el("p", null, habitQuestion(h)),
         el("p", "pz-verdict " + (right ? "good" : "bad"), t(right ? "play.quiz.habit_right" : "play.quiz.habit_wrong", { value: h.right })),
         el("p", "pz-note", t("today.habit_again", { date: fmtDate(next.due) })));
@@ -302,7 +300,7 @@ async function fromPhone(payload) {
   await trainer.save();
   refreshCount();
   ctx.go("today");
-  return { n: got.added, runs: got.runs || 0 };  // the runs: the puzzle sprint's (extras step 24)
+  return { n: got.added + (got.ao || 0), runs: got.runs || 0 };  // runs: the puzzle sprint's (24); ao: After the opening (17)
 }
 
 const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
@@ -580,11 +578,22 @@ function onMove(uci, { dropped } = {}) {
 
 function finish(right, uci, branch) {
   clearInterval(blindTimer);
+  const rating = trainer.rating().r;
   const result = trainer.answer(cur.p, right, (Date.now() - cur.t0) / 1000, { blind: Boolean(cur.blind) });
   cur.answer = { uci, right, before: result.before, after: result.after, rating: result.rating, calc: result.calc };
+  // extras step 18: a hard puzzle solved (a Lichess one 200+ above my puzzle rating), or the Brilliant I missed in my
+  // game found (its puzzle): the beat-drop
+  const above = cur.p.rating ? Math.round(cur.p.rating - rating) : 0;
+  cur.answer.hard = right && (cur.p.kind === "missed" || above >= HARD_PUZZLE) ? { above: cur.p.kind === "missed" ? 0 : above } : null;
+  if (look().cat) {  // extras step 17: the cat reacts, once (the panel can be drawn again)
+    const info = xpInfo(trainer.state, laptop);
+    cur.answer.cat = { stage: info.stage, mood: cur.answer.hard ? "party" : right ? "happy" : uci ? "shocked" : "idle",
+      xp: right ? XP.puzzle_right : XP.puzzle_wrong, grewTo: grew(info) ? info.stage : null };
+  }
   finishLine(cur, right, uci, branch);
   lastAt = cur.at;
-  playSound(right ? "end" : "move");
+  if (cur.answer.hard) beatDrop();
+  else playSound(right ? "end" : "move");
   draw();
 }
 
@@ -703,6 +712,8 @@ function afterPanel() {
     detail = t("puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
   }
   out.push(el("p", "pz-verdict " + verdict[1], verdict[0]));
+  if (a.cat) out.push(reactRow(a.cat.stage, a.cat.mood, a.cat.xp, a.cat.grewTo));
+  if (a.hard && a.hard.above) out.push(el("p", "pz-note", t("puzzles.hard_one", { n: n(a.hard.above) })));  // the beat-drop's why
   if (detail) out.push(el("p", null, detail));
   if (p.motif && p.kind !== "foresight" && ctx.data.motif_labels && ctx.data.motif_labels[p.motif]) {
     out.push(el("p", "pz-note", t("puzzles.theme", { motif: ctx.data.motif_labels[p.motif] }) +
@@ -849,6 +860,13 @@ function doneCard() {
   out.push(el("div", "pz-actions", SP.available(ctx) ? el("button", { class: "btn", type: "button", onclick: () => ctx.go("today", "sprint") }, "⚡ " + t("sprint.title")) : null,
     el("button", { class: "btn ghost", type: "button", onclick: () => ctx.go("today") }, t("puzzles.back"))));
   return out;
+}
+
+// The one trainer of this app run, for other screens that answer into the same progress (extras step 17: After the
+// opening's quiz): a second copy could save over this one's answers.
+export async function sharedTrainer(context) {
+  ctx = ctx || context;
+  return getTrainer();
 }
 
 // Today's count on the sidebar badge, without opening Today.

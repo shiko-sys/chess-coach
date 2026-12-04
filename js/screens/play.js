@@ -10,10 +10,11 @@ import * as api from "../api.js";
 import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board, kingSquare } from "../board.js";
-import { animMs } from "../look.js";
+import { animMs, look } from "../look.js";
 import { apply, placement, position, reviewCard } from "../puzzles.js";
 import { markToday } from "../daily.js";
-import { play as playSound } from "../sound.js";
+import { beatDrop, play as playSound } from "../sound.js";
+import { face, laptopXp, playMood, xpInfo } from "../cat.js";
 import * as PO from "../playout.js";
 import * as LD from "../ladder.js";
 import * as EG from "./endgames.js";
@@ -40,6 +41,8 @@ const QUIZ_MARGIN = 5;  // a punishing move within this many points of Stockfish
 const QUIZ_HABIT = 0.25;  // how often a quiz is a habit question instead (when there is one for it)
 let ladder = null;      // the Maia ladder (extras step 15): { data: /api/ladder, last: the game just finished }
 let ladderGame = null;  // the ladder game on the board: { id, elo, clock, saved }
+let catFace = null;     // extras step 17: the cat in the game card (cat.js face)
+let catPrev = null;     // { id, after }: my winning chances after my last move, for the cat's "good find"
 // the ladder's clocks: only mine runs (the bot answers at once), as in the play-outs; style = the bot's time class
 // (base Maia-3 gets the same rating input in each, so it only names the game)
 const LADDER_CLOCKS = { off: [0, 0, "rapid"], "600+0": [600, 0, "rapid"], "180+2": [180, 2, "blitz"], "60+0": [60, 0, "bullet"] };
@@ -97,7 +100,9 @@ export async function render(main, context, sub) {
   };
   parts.newButton.addEventListener("click", newGame);
   parts.endButton.addEventListener("click", endGame);
-  const game = el("div", "card play-game", parts.status, parts.who, parts.clock, parts.moves);
+  catFace = look().cat ? face(0) : null;  // extras step 17: it reacts to my moves in normal games and to every result
+  if (catFace) api.puzzleState().then((st) => laptopXp(ctx).then((x) => { if (catFace) catFace.stage(xpInfo(st, x).stage); })).catch(() => {});
+  const game = el("div", "card play-game", el("div", "play-status-row", parts.status, catFace ? catFace.el : null), parts.who, parts.clock, parts.moves);
   const panel = el("div", "play-panel", views, game, parts.quiz, parts.coach, parts.ask);
   main.append(el("div", "play-layout", boardBox, panel));
   board = new Board(boardBox);
@@ -212,6 +217,8 @@ function newGame() {
     S = await api.post("/api/play/new", onLadder ? { mode: "maia", elo: choice.level, color: choice.color, style, resign: true }
       : { mode: choice.mode, color: choice.color, style: choice.style });
     ladderGame = onLadder ? { id: S.id, elo: choice.level, clock: choice.clock, saved: false } : null;
+    catPrev = null;
+    if (catFace) catFace.mood("idle", 0);
     clock = onLadder && secs ? { left: secs, inc, since: null } : null;
     if (onLadder) ladder.last = null;
     draw(false);
@@ -221,7 +228,7 @@ function newGame() {
       draw(true);
     }
     // the coach's Stockfish starts with the game, not with my first move (that move waited half a second for it)
-    if (coachOn() && S.to_move === "user" && S.legal.length) api.post("/api/coach/check", { fen: S.fen, uci: S.legal[0][0] }).catch(() => {});
+    if ((coachOn() || catWatch()) && S.to_move === "user" && S.legal.length) api.post("/api/coach/check", { fen: S.fen, uci: S.legal[0][0] }).catch(() => {});
   });
 }
 
@@ -237,7 +244,24 @@ function onMove(uci, { dropped } = {}) {
   if (q && q.active && q.active.answer) q.active = null;  // the last quiz's verdict goes with my next move
   if (q && q.active && q.active.kind === "punish") { judgePunish(uci, dropped); return; }
   if (coachOn()) { checkMove(uci, dropped); return; }
+  if (catWatch()) { const id = S.id; api.post("/api/coach/check", { fen: S.fen, uci }).then((v) => catReact(v, id)).catch(() => {}); }
   send(uci, dropped);
+}
+
+// Extras step 17: the cat reacts to my moves in normal games only (the ladder, the play-outs and the blind test are
+// tests): shocked at a big mistake, happy at a good find (cat.js playMood). Extras step 18: a Brilliant by the Best
+// moves section's rules gets the beat-drop (and a party). With the coach off, the coach's short Stockfish check runs on
+// the side for them (with the cat or the sounds on), so neither my move nor the bot waits for it.
+const catWatch = () => (Boolean(catFace) || look().sound) && !trainer() && Boolean(S) && !S.over && !S.playout && S.mode !== "blind"
+  && !inLadder();
+
+function catReact(verdict, id, mood = null) {
+  if (!verdict || !S || S.id !== id || !catWatch()) return;
+  const before = catPrev && catPrev.id === id ? catPrev.after : null;
+  catPrev = { id, after: verdict.after };
+  if (verdict.brilliant) beatDrop();
+  const m = verdict.brilliant ? "party" : mood || playMood(verdict, before);
+  if (m && catFace) catFace.mood(m);
 }
 
 // My move is on the board, with its sound, the moment I make it. The board used to wait for the server and the coach's
@@ -327,6 +351,7 @@ function pickWhat(type) {
   const a = quiz && quiz.active;
   if (!a || a.answer) return;
   a.answer = { pick: type, right: type === a.type };
+  if (catFace && a.answer.right) catFace.mood("happy");
   saveQuiz(a);
   draw(false);
 }
@@ -340,6 +365,7 @@ async function judgePunish(uci, dropped) {
   busy = false;
   if (verdict) {
     a.answer = { uci, san: (S.legal.find(([u]) => u === uci) || [uci, uci])[1], right: verdict.loss <= QUIZ_MARGIN };
+    catReact(verdict, S.id, a.answer.right ? "happy" : null);  // finding the punishment is a good find
     saveQuiz(a);
   } else quiz.active = null;
   send(uci, dropped);
@@ -416,6 +442,7 @@ async function checkMove(uci, dropped) {
   busy = false;
   c.checking = false;
   if (verdict && verdict.big) c.big += 1;
+  catReact(verdict, S.id);
   if (!verdict || !verdict.flag) { send(uci, dropped); return; }
   c.stopped += 1;
   c.pending = { uci };
@@ -539,6 +566,7 @@ function draw(animate) {
   }
   if (S.over && !lastOver) {
     playSound("end");
+    if (catFace) catFace.mood(S.over.result === (S.user_color === "white" ? "1-0" : "0-1") ? "party" : "idle", 0);  // a win: a party
     if (S.moves.length >= 10) markToday("played");  // Today's second step
   }
   lastOver = Boolean(S.over);
@@ -655,6 +683,7 @@ function startPlayout() {
     po.playing = { bot: gojo ? "gojo" : "maia", elo: gojo ? null : elo, clock: po.clockMode === "game" ? 1 : 0 };
     po.result = null;
     clock = po.clockMode === "game" ? { left: pos.clock, inc: pos.inc, since: null } : null;
+    if (catFace) catFace.mood("idle", 0);
   });
 }
 
