@@ -72,7 +72,7 @@ function lookPage(body) {
     return box;
   };
   const boardTiles = tiles(BOARDS, L.board, ([id, light, dark]) => [
-    el("div", "checker", ...Array.from({ length: 16 }, (_, i) => el("span", { style: { background: (Math.floor(i / 4) + i) % 2 ? dark : light } }))),
+    el("div", "checker" + (id === "starry" ? " starry" : ""), ...Array.from({ length: 16 }, (_, i) => el("span", { style: { background: (Math.floor(i / 4) + i) % 2 ? dark : light } }))),
     t("boards." + id)], "board");
   const pieceBox = el("div");
   function drawPieceTiles() {

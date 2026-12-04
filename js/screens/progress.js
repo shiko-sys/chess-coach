@@ -12,6 +12,7 @@ import * as PO from "../playout.js";
 import { loadCharts, scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
 import { drawWrapped } from "../wrapped.js";
 import * as SK from "./skills.js";
+import { daysCard } from "../days.js";
 
 const SUBS = ["ratings", "skills", "trends", "compare", "coach", "puzzles", "wrapped"];
 let ctx = null;
@@ -35,8 +36,9 @@ export async function render(main, context, sub) {
   const content = el("div");
   const vars = { year: (ctx.data.wrapped && ctx.data.wrapped.year) || new Date().getFullYear() };  // Wrapped's tab
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("progress.kicker")), el("h1", null, t("progress.titles." + page, vars))), right),
-    subnav(t("nav.progress"), SUBS, ["ratings", "compare", "coach"], page, (id) => t("progress.tabs." + id, vars), (id) => ctx.go("progress", id)),
-    content);
+    subnav(t("nav.progress"), SUBS, ["ratings", "compare", "coach"], page, (id) => t("progress.tabs." + id, vars), (id) => ctx.go("progress", id)));
+  if (page === "ratings") { const days = daysCard(ctx); if (days) main.append(days); }  // extras step 18: my chess days
+  main.append(content);
   ctx.redraw = () => { main.replaceChildren(); render(main, ctx, page); };
   if (page === "puzzles") return drawPuzzles(content);
   if (page === "compare") return drawCompare(content);

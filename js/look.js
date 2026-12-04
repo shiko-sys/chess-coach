@@ -11,6 +11,7 @@ export const BOARDS = [
   ["classic", "#ecd6b0", "#b2865f"], ["walnut", "#e3c9a0", "#8a5c3e"], ["sea", "#dce7f0", "#6b8fb3"],
   ["forest", "#e6ecd6", "#779461"], ["slate", "#dde2e7", "#7a8592"], ["aqua", "#d6f0f3", "#3f9daf"],
   ["rose", "#f1dfdf", "#c08890"], ["night", "#5b6e7f", "#2f3e4b"],
+  ["starry", "#34448a", "#151d4a"],  // extras step 18: on a live board the stars shine through these (stars.js, app.css)
 ];
 // [id, swatch, last-move fill, picked-up fill]
 export const HIGHLIGHTS = [

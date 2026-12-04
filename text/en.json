@@ -252,7 +252,8 @@
     "slate": "Slate",
     "aqua": "Aqua",
     "rose": "Rose",
-    "night": "Night"
+    "night": "Night",
+    "starry": "Starry night"
   },
   "board": {
     "label": "Chess board, {color} at the bottom",
@@ -632,6 +633,10 @@
     "cat": [
       "Your cat",
       "It grows with the XP of your training: a puzzle right 10 (wrong or \"show the answer\" 2), a puzzle solved in the sprint 3, After the opening's quiz 6 (wrong 2, once a position a day), a play-out 5 (+20 when you win or save it), a pop quiz or habit question 10 (wrong 2), a Maia ladder game 5 (+25 for a win, +50 for a new badge), guess the move 2 + the game's points, an endgame try 5 (+20 when done), a game of 10+ moves with the coach 10, a player scouted 10. The XP is counted again from your logs every time, so the laptop and the phone agree after a sync. It grows at 150, 500, 1,500, 4,000 and 10,000 XP, dozes off after {sleepy} days without training, and throws a party at {party} days in a row. In Play and the puzzles it cheers a good find and gasps at a big mistake. Settings > Look turns it off."
+    ],
+    "chess_days": [
+      "Your chess days",
+      "One square per day for the last 53 weeks: the darker, the more you played that day. It counts your chess.com games (from the last update) and your puzzles (Today's and the sprint's, from the laptop and the phone). The shades split your days with chess into four equal groups, as GitHub does. A run is days in a row with any chess; today joins it once you play."
     ]
   },
   "today": {
@@ -875,7 +880,8 @@
     "calc_this": "This one was a repeat with {n} half-moves.",
     "calc_replay": "Step through the line below from the board you saw.",
     "meta_quiz": "Pop quiz · {date} · vs {bot}",
-    "story_quiz": "This is right after {move}, the bot's mistake from your pop quiz in Play."
+    "story_quiz": "This is right after {move}, the bot's mistake from your pop quiz in Play.",
+    "hard_one": "A hard one: {n} above your puzzle rating."
   },
   "play": {
     "kicker": "Play",
@@ -1402,7 +1408,16 @@
     "rep_row": "Your repertoire",
     "calc_level": "Calculation level: {level} of {max} ({n} half-moves in your head)",
     "coach_title": "Coach in Play",
-    "coach_none": "No games with the coach in the last 8 weeks: turn it on in Play."
+    "coach_none": "No games with the coach in the last 8 weeks: turn it on in Play.",
+    "days": {
+      "title": "Your chess days",
+      "sub": "{n} days with chess in the last year · longest run {best} · now {now}",
+      "tap": "Tap a day to see it.",
+      "less": "Less",
+      "more": "More",
+      "none": "{date}: no chess",
+      "day": "{date}: {games} games, {puzzles} puzzles"
+    }
   },
   "facts": {
     "games_of": "{0} games",

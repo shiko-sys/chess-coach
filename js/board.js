@@ -14,6 +14,7 @@ import { el, svgEl } from "./dom.js";
 import { t } from "./i18n.js";
 import { animMs, look, onLookChange, pieceUrl } from "./look.js";
 import { play as playSound } from "./sound.js";
+import { sky } from "./stars.js";
 
 const SQ = 100;
 const EASE = "cubic-bezier(.65, 0, .35, 1)";  // a slide speeds up then slows down (the old ease-out did most of it at once)
@@ -58,6 +59,7 @@ export class Board {
   destroy() {
     this.unlisten();
     this.box.remove();
+    this.sky = null;
   }
 
   setFlip(flip) {
@@ -163,7 +165,11 @@ export class Board {
     if (this.legal) this.listen(svg);
     this.svg = svg;
     const extra = this.promo ? [this.promoLayer()] : [];
-    this.box.replaceChildren(svg, ...extra);
+    const starry = look().board === "starry";  // extras step 18: its stars twinkle behind the squares (stars.js)
+    if (starry && !this.sky) this.sky = sky();
+    if (!starry) this.sky = null;
+    this.box.classList.toggle("starry", starry);
+    this.box.replaceChildren(...(this.sky ? [this.sky] : []), svg, ...extra);
     this.slide();
   }
 
