@@ -5,7 +5,7 @@ import * as api from "../api.js";
 import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, toast, toggle } from "../dom.js";
 import { locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
-import { focusOf, todaysPlan } from "../coach.js";
+import { focusOf, strengthOf, todaysPlan } from "../coach.js";
 import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel, calcParts, day, finishLine, numbered, payloadState,
   placement, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
 import { look } from "../look.js";
@@ -298,6 +298,7 @@ function gapCard(g) {
     if (gone.games) card.append(el("p", "why", t("today.rep_left", { games: n(gone.games), checked: n(gone.checked), days: gone.days, move: most ? most[0] : "?" })));
     card.append(el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("review", "openings") }, t("today.rep_open")));
   }
+  keepPart(card, "compare");
   card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "compare") }, t("compare.see_all")),
     el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
   return card;
@@ -330,8 +331,29 @@ function focusCard() {
         (f.reached ? "" : " · " + t("today.to_go", { left: (Math.round(leftToGo * 10) / 10) + (f.share ? t("today.points") : "") })))));
   }
   if (f.advice) card.append(el("div", { class: "rule", dir: "rtl", lang: "ar" }, el("span", "rule-lbl", t("today.advice")), arText("p", f.advice)));
+  keepPart(card, "coach");
   card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
   return card;
+}
+
+// "Fix the bad, build on the good" (the user, 2026-12-04): under the one thing to work on, what I do well, from the
+// same place as it (the two places measure differently: next to other players, or my phases next to each other, so
+// mixed they can disagree): the clearest strength of Me vs others, or the coach's first strength.
+function keepPart(card, from) {
+  const s = from === "compare" && ctx.data.compare ? (ctx.data.compare.strengths || [])[0] : null;
+  const coach = s ? null : strengthOf(ctx.data);
+  if (!s && !coach) return;
+  const box = el("div", "keep", el("span", "eyebrow", t("today.keep")));
+  if (s) {
+    const unit = s.unit === "per100" ? " " + t("compare.units.per100") : "";
+    box.append(el("h3", null, `${t("compare.metrics." + s.key)} (${t("scopes." + s.tc)})`),
+      el("p", "why", t("today.keep_line", { me: cmpValue(s.unit, s.me) + unit, who: t("compare.who." + s.against).toLowerCase(),
+        them: cmpValue(s.unit, s[s.against]) + unit })));
+  } else {
+    box.append(arText("h3", coach.title, "ar"));
+    if (coach.why) box.append(arText("p", coach.why, "why"));
+  }
+  card.append(box);
 }
 
 function planCard() {

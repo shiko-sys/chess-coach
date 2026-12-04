@@ -404,6 +404,12 @@ table.lic td:first-child { color: var(--text); font-weight: 600; }
 .cmp-bar.me .track i { background: var(--accent); } .cmp-bar.me .lbl { font-weight: 650; }
 .cmp-bar b { text-align: end; font-variant-numeric: tabular-nums; }
 .cmp-gaps { margin: 6px 0 0; padding-inline-start: 1.3em; line-height: 1.7; }
+.cmp-good li::marker { color: var(--win); }
+/* what I do well, under the one thing to work on (2026-12-04) */
+.focus .keep { margin: 16px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+.focus .keep .eyebrow { color: var(--win); }
+.focus .keep h3 { margin: 6px 0 2px; font: 700 18px/1.6 var(--font-ar); }
+.focus .keep .fine { margin: 6px 0 0; }
 .pz-stepper { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .pz-nav { display: flex; gap: 6px; }
 .pz-moves { display: flex; flex-wrap: wrap; gap: 6px; }

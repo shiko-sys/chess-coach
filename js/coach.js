@@ -66,6 +66,14 @@ export function focusOf(data) {
     base: row && baseName ? row.shown[baseName] : null, reached: value != null && (better === "higher" ? value >= goal : value <= goal) };
 }
 
+// What I do well, next to the one thing to work on ("fix the bad, build on the good", the user on 2026-12-04): the
+// first strength of the notes.
+export function strengthOf(data) {
+  const notes = notesOf(data);
+  const s = notes && notes.all && notes.all.strengths && notes.all.strengths[0];
+  return s ? { title: s.title, why: firstSentence(s.text) } : null;
+}
+
 function firstSentence(text) {
   const t = String(text || "").split("\n")[0];
   const cut = t.search(/[.!؟?]\s/);

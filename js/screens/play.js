@@ -28,6 +28,7 @@ let clock = null;     // a play-out's clock: { left (seconds), inc, since (ms) }
 let ticker = null;
 let coach = null;     // the coach's counts for the game on the board: { id, moves, stopped, back, big, pending, threat }
 let quiz = null;      // the pop quiz of the game on the board (trainer step 13): { id, count, active }
+let sent = null;      // my move, on the board before the server (and the coach) answered
 const QUIZ_MAX = 2;   // quizzes a game
 const QUIZ_MARGIN = 5;  // a punishing move within this many points of Stockfish's is right (the puzzles')
 const QUIZ_HABIT = 0.25;  // how often a quiz is a habit question instead (when there is one for it)
@@ -162,6 +163,8 @@ function newGame() {
       S = await api.post("/api/play/bot", { id: S.id });
       draw(true);
     }
+    // the coach's Stockfish starts with the game, not with my first move (that move waited half a second for it)
+    if (coachOn() && S.to_move === "user" && S.legal.length) api.post("/api/coach/check", { fen: S.fen, uci: S.legal[0][0] }).catch(() => {});
   });
 }
 
@@ -172,6 +175,7 @@ function onMove(uci, { dropped } = {}) {
     if (clock.left <= 0) { flag(); return; }
     clock.left += clock.inc;
   }
+  showMine(uci, dropped);
   const q = quiz && S && quiz.id === S.id ? quiz : null;
   if (q && q.active && q.active.answer) q.active = null;  // the last quiz's verdict goes with my next move
   if (q && q.active && q.active.kind === "punish") { judgePunish(uci, dropped); return; }
@@ -179,15 +183,24 @@ function onMove(uci, { dropped } = {}) {
   send(uci, dropped);
 }
 
+// My move is on the board, with its sound, the moment I make it. The board used to wait for the server and the coach's
+// check (0.1-0.5 s), then 250 ms more before asking the bot: his answer now shows as soon as it comes.
+function showMine(uci, dropped) {
+  sent = uci;
+  board.set({ fen: placement(apply(position(S.board), uci)), last: uci }, { animate: !dropped, sound: true });
+  board.disable();
+}
+
 function send(uci, dropped) {
+  if (busy) { sent = null; draw(false); return; }  // (never: the board takes no move while busy)
   const counted = coachOn() ? coachGame() : null;
+  sent = uci;
   run(async () => {
-    S = await api.post("/api/play/move", { id: S.id, uci });
+    try { S = await api.post("/api/play/move", { id: S.id, uci }); } finally { sent = null; }
     if (counted) { counted.moves += 1; counted.threat = null; }
-    draw(!dropped);
+    draw(false);  // my move is there already
     if (S.to_move === "bot") {
       const before = S.fen;
-      await sleep(250);
       S = await api.post("/api/play/bot", { id: S.id });
       draw(true);
       await maybeQuiz(before);
@@ -343,6 +356,7 @@ async function checkMove(uci, dropped) {
   if (!verdict || !verdict.flag) { send(uci, dropped); return; }
   c.stopped += 1;
   c.pending = { uci };
+  sent = null;
   saveCoach(c);
   draw(false);
 }
@@ -443,8 +457,9 @@ function draw(animate) {
   const whiteToMove = S.turn ? S.turn === "white" : S.moves.length % 2 === 0;
   board.setFlip(S.user_color === "black");
   const c = coach && coach.id === S.id ? coach : null;
-  if (c && c.pending) {  // my move waits for "Play it" or "Take it back" (trainer step 22)
-    board.set({ fen: placement(apply(position(S.board), c.pending.uci)), last: c.pending.uci });
+  const mine = c && c.pending ? c.pending.uci : sent;  // my move waits for "Play it" / "Take it back" (step 22) or the server
+  if (mine) {
+    board.set({ fen: placement(apply(position(S.board), mine)), last: mine });
     board.disable();
   } else {
     const threat = c && c.threat && c.threat.uci && c.threat.ply === S.moves.length ? c.threat.uci : null;  // "What does he threaten?"

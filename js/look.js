@@ -20,7 +20,7 @@ export const HIGHLIGHTS = [
   ["lilac", "#a082ff", "rgba(160, 130, 255, .36)", "rgba(160, 130, 255, .58)"],
 ];
 export const ARROWS = [["green", "#3ccf91"], ["aqua", "#17cde7"], ["blue", "#4c8dff"], ["orange", "#ffa24a"], ["pink", "#ff6fae"]];
-export const SPEEDS = { off: 0, fast: 120, normal: 220, slow: 380 };
+export const SPEEDS = { off: 0, fast: 120, normal: 250, slow: 500 };  // a move's slide (ms): Lichess's own (lila Pref.animationMillis)
 
 // The piece sets in ui/pieces (from github.com/lichess-org/lila, public/piece; licenses in ui/licenses.json).
 export const PIECE_SETS = [

@@ -16,7 +16,8 @@ import { animMs, look, onLookChange, pieceUrl } from "./look.js";
 import { play as playSound } from "./sound.js";
 
 const SQ = 100;
-const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+const EASE = "cubic-bezier(.65, 0, .35, 1)";  // a slide speeds up then slows down (the old ease-out did most of it at once)
+const START ="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 export const START_FEN = START + " w KQkq - 0 1";
 
 export function placementOf(fen) {
@@ -49,6 +50,7 @@ export class Board {
     this.promo = null;
     this.svg = null;
     this.blind = false;
+    this.moving = null;  // the slides going on: [{ from, to, start, ms }]
     this.unlisten = onLookChange(() => this.draw());
     this.draw();
   }
@@ -63,15 +65,20 @@ export class Board {
     this.draw();
   }
 
-  // Show a position. With animate, the pieces that moved slide there from where they were (and a sound plays).
+  // Show a position. With animate, the pieces that moved slide there from where they were (and a sound plays). The
+  // slide lives through the redraws right after it (enable, disable, a click): they used to cut it off at once, so no
+  // move ever slid and the speed of Settings > Look changed nothing.
   set(state, { animate = false, sound = animate } = {}) {
-    const before = placementOf(this.state.fen);
+    const before = placementOf(this.state.fen), was = (this.state.fen || START).split(" ")[0];
     this.state = { last: null, arrows: [], marks: {}, check: null, ...state };
     this.selected = null;
     this.promo = null;
-    this.draw();
     const after = placementOf(this.state.fen);
-    if (animate) this.animate(before, after);
+    if (animate) {  // a slide still going on goes on (the bot's answer can come while my piece slides), unless its piece left
+      const now = performance.now();
+      this.moving = [...(this.moving || []).filter((m) => now - m.start < m.ms && after[m.to] === before[m.to]), ...this.slides(before, after)];
+    } else if ((this.state.fen || START).split(" ")[0] !== was) this.moving = null;  // another position: no slide
+    this.draw();
     if (sound) {
       const captured = Object.keys(before).length > Object.keys(after).length;
       playSound(this.state.check ? "check" : captured ? "capture" : "move");
@@ -157,6 +164,7 @@ export class Board {
     this.svg = svg;
     const extra = this.promo ? [this.promoLayer()] : [];
     this.box.replaceChildren(svg, ...extra);
+    this.slide();
   }
 
   arrow({ from, to, kind = "", dashed = false }) {
@@ -170,10 +178,10 @@ export class Board {
   }
 
   // Pieces that changed squares slide from their old square (Web Animations: the board is already final).
-  animate(before, after) {
-    const ms = animMs();
-    if (!ms) return;
-    const gone = [], came = [];
+  slides(before, after) {
+    const ms = animMs(), start = performance.now();
+    if (!ms) return [];
+    const gone = [], came = [], list = [];
     for (const [sq, p] of Object.entries(before)) if (after[sq] !== p) gone.push({ sq, p });
     for (const [sq, p] of Object.entries(after)) if (before[sq] !== p) came.push({ sq, p });
     const dist = (a, b) => Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) + Math.abs(a[1] - b[1]);
@@ -185,11 +193,24 @@ export class Board {
       }
       if (!best) continue;
       best.used = true;
-      const image = this.pieces[c.sq];
-      const [x0, y0] = this.xy(best.sq), [x1, y1] = this.xy(c.sq);
-      image.animate([{ transform: `translate(${x0 - x1}px, ${y0 - y1}px)` }, { transform: "translate(0, 0)" }],
-        { duration: ms, easing: "cubic-bezier(.2, .7, .2, 1)" });
+      list.push({ from: best.sq, to: c.sq, start, ms });
     }
+    return list;
+  }
+
+  // Run the slides, or go on with them after a redraw from where they got to (a negative delay starts one part way).
+  slide() {
+    if (!this.moving) return;
+    const now = performance.now();
+    this.moving = this.moving.filter((m) => now - m.start < m.ms);
+    for (const { from, to, start, ms } of this.moving) {
+      const image = this.pieces[to];
+      if (!image) continue;
+      const [x0, y0] = this.xy(from), [x1, y1] = this.xy(to);
+      image.animate([{ transform: `translate(${x0 - x1}px, ${y0 - y1}px)` }, { transform: "translate(0, 0)" }],
+        { duration: ms, delay: -(now - start), easing: EASE });
+    }
+    if (!this.moving.length) this.moving = null;
   }
 
   // ---------------------------------------------------------------- taking moves: click-click or drag

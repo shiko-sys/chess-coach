@@ -83,6 +83,20 @@ function drawCompare(box) {
     gapsCard.append(list);
   } else gapsCard.append(el("p", "fine", t("compare.no_gap")));
   out.push(gapsCard);
+  // and where I do better ("fix the bad, build on the good", the user on 2026-12-04)
+  const goodCard = el("article", "card", el("div", "card-head", el("h2", null, t("compare.strengths"))));
+  const good = c.strengths || [];
+  if (good.length) {
+    const list = el("ol", "cmp-gaps cmp-good");
+    for (const g of good) {
+      const unit = g.unit === "per100" ? " " + t("compare.units.per100") : "";
+      list.append(el("li", null, t("compare.gap_line", { metric: t("compare.metrics." + g.key), tc: t("scopes." + g.tc), me: cmpValue(g.unit, g.me) + unit,
+        who: t("compare.who." + g.against).toLowerCase(), them: cmpValue(g.unit, g[g.against]) + unit })));
+    }
+    goodCard.append(list);
+  } else goodCard.append(el("p", "fine", t("compare.no_strength")));
+  out.push(goodCard);
+  if (!c.by_class.bullet) out.push(el("p", "pz-note", t("compare.no_bullet")));
   for (const [tc, part] of Object.entries(c.by_class)) {
     const mark = (side) => {
       if (!side || side.z == null || Math.abs(side.z) < c.rules.min_z) return null;
