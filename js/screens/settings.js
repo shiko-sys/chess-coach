@@ -114,7 +114,15 @@ function lookPage(body) {
         el("button", { class: "btn small", type: "button", onclick: () => { playSound("move"); setTimeout(() => playSound("capture"), 380); } }, t("settings.look.test"))))),
     el("div", "group", el("h3", null, t("settings.look.board")),
       el("div", "row", el("span", null, t("settings.look.coords")), toggle(L.coords, (v) => { changeLook("coords", v); previewBoard.draw(); })),
-      el("div", "row", el("span", null, t("settings.look.dots")), toggle(L.dots, (v) => { changeLook("dots", v); previewBoard.draw(); }))));
+      el("div", "row", el("span", null, t("settings.look.dots")), toggle(L.dots, (v) => { changeLook("dots", v); previewBoard.draw(); }))),
+    // blind puzzles (trainer step 21): the same switch as in Today
+    el("div", "group", el("h3", null, t("settings.look.blind"), helpButton("blind_pz", { every: L.blind_every, secs: L.blind_secs })),
+      el("p", "hint", t("settings.look.blind_hint")),
+      el("div", "row", el("span", null, t("settings.look.blind_on")), toggle(L.blind, (v) => changeLook("blind", v))),
+      el("div", "row", el("span", null, t("settings.look.blind_every")),
+        seg([3, 5, 10].map((v) => [v, t("settings.look.blind_one_in", { n: v })]), L.blind_every, (v) => changeLook("blind_every", v))),
+      el("div", "row", el("span", null, t("settings.look.blind_secs")),
+        seg([10, 5, 3, 1].map((v) => [v, t("settings.look.blind_s", { n: v })]), L.blind_secs, (v) => changeLook("blind_secs", v)))));
   const preview = el("aside", "preview");
   const play = el("button", { class: "btn small", type: "button" }, t("settings.look.play_move"));
   body.append(el("div", "look", controls, preview));

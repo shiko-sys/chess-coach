@@ -3,10 +3,10 @@
 // and Puzzles (your progress by theme and week, and the play-out trainer's week by week on the laptop).
 
 import * as api from "../api.js";
-import { el, fmtDate, helpButton, n, pct } from "../dom.js";
+import { el, fixed, fmtDate, helpButton, n, pct } from "../dom.js";
 import { t } from "../i18n.js";
 import { notesOf } from "../coach.js";
-import { Trainer, addDays, day, isLearned, monday } from "../puzzles.js";
+import { CALC_DEPTHS, CALC_DOWN, CALC_UP, Trainer, addDays, calcLevel, day, isLearned, monday } from "../puzzles.js";
 import * as PO from "../playout.js";
 import { loadCharts, scopeOf, scopeSwitch, showSections } from "../sections.js";
 import { drawWrapped } from "../wrapped.js";
@@ -164,15 +164,16 @@ function trendChart(weeks, valueOf, goal, title, helpKey, format, better, isSmal
 async function drawPuzzles(box) {
   const trainer = await new Trainer(ctx.data).load();
   const playouts = await playoutCard();
+  const coached = await coachCard();
   const labels = ctx.data.motif_labels || {};
   const st = (p) => trainer.st(p);
   const tried = trainer.items.filter(st);
   if (!tried.length) {
-    box.replaceChildren(el("div", "card empty-state", el("p", null, t("progress.pz_none"))), playouts || "");
+    box.replaceChildren(el("div", "card empty-state", el("p", null, t("progress.pz_none"))), playouts || "", coached || "");
     return;
   }
   const groups = new Map();
-  const theme = (p) => (["lichess", "foresight", "endgame"].includes(p.kind) ? p.kind : p.motif || "untyped");
+  const theme = (p) => (["lichess", "foresight", "endgame", "rep", "calc"].includes(p.kind) ? p.kind : p.motif || "untyped");
   for (const p of trainer.items) {
     const g = groups.get(theme(p)) || { set: 0, tried: 0, first: 0, learning: 0, learned: 0 };
     const s = st(p);
@@ -189,7 +190,8 @@ async function drawPuzzles(box) {
   for (const g of groups.values()) for (const k in total) total[k] += g[k];
   const first = (g) => (g.tried ? `${t("progress.of", { a: n(g.first), b: n(g.tried) })} · ${pct(g.first / g.tried)}` : "–");
   const name = (key) => (key === "untyped" ? t("progress.untyped") : key === "lichess" ? t("progress.lichess_row")
-    : key === "foresight" ? t("progress.foresight_row") : key === "endgame" ? t("progress.endgame_row") : labels[key] || key) + (key === trainer.set.top_motif ? t("progress.top") : "");
+    : key === "foresight" ? t("progress.foresight_row") : key === "endgame" ? t("progress.endgame_row")
+    : key === "rep" ? t("progress.rep_row") : key === "calc" ? t("progress.calc_row") : labels[key] || key) + (key === trainer.set.top_motif ? t("progress.top") : "");
   const rows = [...groups.entries()].sort((a, b) => b[1].set - a[1].set || b[1].tried - a[1].tried)
     .map(([key, g]) => el("tr", null, el("td", null, name(key)), el("td", "r", first(g)), el("td", "r", n(g.learning)), el("td", "r", n(g.learned)), el("td", "r", n(g.set))));
   rows.push(el("tr", "total", el("td", null, t("progress.all_themes")), el("td", "r", first(total)), el("td", "r", n(total.learning)),
@@ -214,12 +216,42 @@ async function drawPuzzles(box) {
   const ratingCard = el("section", "card", el("h2", null, t("progress.pz_rating"), " ", helpButton("pz_rating")),
     rating ? el("p", "big-num", n(Math.round(rating.r)), el("small", null, ` ± ${n(Math.round(rating.rd))} · ${t("progress.pz_rating_count", { n: n(rating.n || 0) })}`))
       : el("p", "note", t("progress.pz_rating_none")));
+  const calc = calcLevel(log);  // trainer step 21: the calculation trainer's level, from the same log
+  ratingCard.append(el("p", "note", t("progress.calc_level", { level: calc.level, max: CALC_DEPTHS.length, n: calc.depth }), " ",
+    helpButton("calc", { up: CALC_UP, down: CALC_DOWN })));
   box.replaceChildren(
     ratingCard,
     el("section", "card", el("h2", null, t("progress.pz_by_theme")), el("div", "table-wrap", byTheme)),
     el("section", "card", el("h2", null, t("progress.pz_weeks")), el("div", "table-wrap", byWeek),
       el("p", "note", (since ? t("progress.log_since", { date: fmtDate(since) }) + " " : "") + t("progress.pz_note"))),
-    playouts || "");
+    playouts || "", coached || "");
+}
+
+// Trainer step 22: the games played with the coach next to me, week by week. The big mistakes I tried (before any
+// take-back) per 100 of my moves should fall if the coach helps.
+async function coachCard() {
+  if (api.PHONE) return null;
+  let games = [];
+  try { games = (await api.get("/api/coach/stats")).games || []; } catch (error) { return null; }
+  const card = el("section", "card", el("h2", null, t("progress.coach_title"), " ", helpButton("coach_stats")));
+  const thisWeek = monday(day()), rows = [];
+  for (let back = 7; back >= 0; back--) {
+    const start = addDays(thisWeek, -7 * back), next = addDays(start, 7);
+    const inside = games.filter((g) => g.day >= start && g.day < next);
+    if (!inside.length) continue;
+    const sum = (key) => inside.reduce((a, g) => a + (g[key] || 0), 0), moves = sum("moves");
+    rows.push(el("tr", null, el("td", null, `${fmtDate(start, { day: "numeric", month: "short" })} – ${fmtDate(addDays(start, 6), { day: "numeric", month: "short" })}`),
+      el("td", "r", n(inside.length)), el("td", "r", n(moves)), el("td", "r", moves ? fixed((sum("big") / moves) * 100, 1) : "–"),
+      el("td", "r", n(sum("stopped"))), el("td", "r", n(sum("back")))));
+  }
+  if (!rows.length) {
+    card.append(el("p", "note", t("progress.coach_none")));
+    return card;
+  }
+  const th = (key, r) => el("th", r ? "r" : null, t("progress.cols." + key));
+  card.append(el("div", "table-wrap", el("table", "data", el("thead", null, el("tr", null, th("week"), th("coach_games", true),
+    th("coach_moves", true), th("coach_big", true), th("coach_stopped", true), th("coach_back", true))), el("tbody", null, ...rows))));
+  return card;
 }
 
 // The play-out trainer (trainer step 5), week by week: positions finished / saved of the tries that counted.

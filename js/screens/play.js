@@ -2,12 +2,14 @@
 // (one of the two, hidden; two questions after the game). The play-out trainer (trainer step 5, #play/finish and
 // #play/save) uses the same board: a position of your own games, played to the end against base Maia-3 or Gojo bot,
 // with an optional clock; playout.js keeps the attempts and the schedule. The bot runs in its own process (app/bot.py);
-// the board sends your moves and draws its answers.
+// the board sends your moves and draws its answers. The coach next to me (trainer step 22, app/play_coach.py) checks my
+// moves in normal games before they go to the bot.
 
 import * as api from "../api.js";
-import { el, fmtDate, helpButton, n, pct, seg, toast } from "../dom.js";
+import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board, kingSquare } from "../board.js";
+import { apply, placement, position } from "../puzzles.js";
 import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
 import * as EG from "./endgames.js";
@@ -24,6 +26,7 @@ let view = "game";    // "game", or a play-out kind: "finish" / "save"
 let po = null;        // the trainer: { state, pos, skipped, clockMode, playing, result }
 let clock = null;     // a play-out's clock: { left (seconds), inc, since (ms) }
 let ticker = null;
+let coach = null;     // the coach's counts for the game on the board: { id, moves, stopped, back, big, pending, threat }
 
 export function leave() {
   EG.leave();
@@ -66,6 +69,7 @@ export async function render(main, context, sub) {
     clock: el("div", { class: "po-clock", hidden: true }),
     moves: el("div", "play-moves"),
     ask: el("div", { class: "card play-ask", hidden: true }),
+    coach: el("div", { class: "card play-ask", hidden: true }),
     score: el("p", "note"),
     newButton: el("button", { class: "btn primary", type: "button", disabled: true }, t("play.new")),
     endButton: el("button", { class: "btn", type: "button", disabled: true }, t("play.end")),
@@ -75,7 +79,7 @@ export async function render(main, context, sub) {
   parts.newButton.addEventListener("click", newGame);
   parts.endButton.addEventListener("click", endGame);
   const game = el("div", "card play-game", parts.status, parts.who, parts.clock, parts.moves);
-  const panel = el("div", "play-panel", views, game, parts.ask);
+  const panel = el("div", "play-panel", views, game, parts.coach, parts.ask);
   main.append(el("div", "play-layout", boardBox, panel));
   board = new Board(boardBox);
   if (trainer()) {
@@ -122,6 +126,9 @@ function renderGameSetup(panel, bot) {
       seg(["white", "black", "random"].map((c) => [c, t("play.colors." + c)]), choice.color, (c) => (choice.color = c))),
     el("div", "play-row", el("span", "lbl", t("play.style")),
       seg(["bullet", "blitz", "rapid"].map((s) => [s, t("play.styles." + s)]), choice.style, (s) => (choice.style = s))),
+    el("div", "play-row", el("span", "lbl", t("play.coach.switch")),
+      toggle((ctx.state.settings.training || {}).play_coach, (on) => ctx.saveSettings({ training: { play_coach: on } }).then(() => draw(false)).catch(() => {}),
+        { "aria-label": t("play.coach.switch") }), helpButton("play_coach")),
     el("div", "pz-actions", parts.newButton, parts.endButton), parts.info);
   panel.append(setup, el("div", "card", parts.score));
 }
@@ -155,19 +162,121 @@ function onMove(uci, { dropped } = {}) {
     if (clock.left <= 0) { flag(); return; }
     clock.left += clock.inc;
   }
+  if (coachOn()) { checkMove(uci, dropped); return; }
+  send(uci, dropped);
+}
+
+function send(uci, dropped) {
+  const counted = coachOn() ? coachGame() : null;
   run(async () => {
     S = await api.post("/api/play/move", { id: S.id, uci });
+    if (counted) { counted.moves += 1; counted.threat = null; }
     draw(!dropped);
     if (S.to_move === "bot") {
       await sleep(250);
       S = await api.post("/api/play/bot", { id: S.id });
       draw(true);
     }
+    if (counted) saveCoach(counted);
   });
 }
 
 function endGame() {
-  run(async () => { S = await api.post("/api/play/end", { id: S.id }); });
+  run(async () => {
+    S = await api.post("/api/play/end", { id: S.id });
+    if (coach && coach.id === S.id) saveCoach(coach);
+  });
+}
+
+// ---------------------------------------------------------------- the coach next to me (trainer step 22)
+// Normal games only: the play-outs count for their schedule (and the ladder, later, is a test too). Before my move goes
+// to the bot, the app's Stockfish checks it; a big mistake (20+ points of my winning chances) or a piece left hanging
+// brings the card "Sure?". "What does he threaten?" shows his best move if it were his turn. The counts per game are
+// saved for Progress (coach_games.json).
+const coachOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).play_coach) && Boolean(S) && !S.over && !S.playout;
+
+function coachGame() {
+  if (!coach || coach.id !== S.id) coach = { id: S.id, moves: 0, stopped: 0, back: 0, big: 0, pending: null, threat: null };
+  return coach;
+}
+
+function saveCoach(c) {
+  if (!S || c.id !== S.id) return;
+  api.post("/api/coach/game", { id: c.id, mode: S.mode, style: S.style, result: S.over ? S.over.result : "",
+    moves: c.moves, stopped: c.stopped, back: c.back, big: c.big }).catch(() => {});
+}
+
+async function checkMove(uci, dropped) {
+  const c = coachGame();
+  busy = true;
+  c.checking = true;
+  draw(false);
+  let verdict = null;
+  try { verdict = await api.post("/api/coach/check", { fen: S.fen, uci }); } catch (error) { /* no answer: the move just goes */ }
+  busy = false;
+  c.checking = false;
+  if (verdict && verdict.big) c.big += 1;
+  if (!verdict || !verdict.flag) { send(uci, dropped); return; }
+  c.stopped += 1;
+  c.pending = { uci };
+  saveCoach(c);
+  draw(false);
+}
+
+function coachAnswer(playIt) {
+  const c = coach, pending = c && c.pending;
+  if (!pending) return;
+  c.pending = null;
+  if (playIt) { send(pending.uci, false); return; }
+  c.back += 1;
+  saveCoach(c);
+  draw(false);
+}
+
+async function askThreat() {
+  const c = coachGame(), ply = S.moves.length;
+  try {
+    const answer = await api.post("/api/coach/threat", { fen: S.fen });
+    if (S && c.id === S.id && S.moves.length === ply) c.threat = { ...answer, ply };
+  } catch (error) { toast(error.message, true); }
+  draw(false);
+}
+
+// What he threatens, in the words of "Why is this a mistake?" (the facts come from motifs.py).
+function threatText(answer) {
+  if (answer.check) return [t("play.coach.t_check")];
+  if (answer.none || !answer.facts) return [t("play.coach.t_none", { move: "–" })];
+  const f = answer.facts, targets = f.targets || [];
+  const piece = (name) => t("review.why.pieces." + name);
+  const on = (target) => (target ? t("review.why.on", { piece: piece(target[1]), square: target[0] }) : "");
+  const reply = f.reply || answer.san;
+  const out = [];
+  if (f.motif === "mate" || f.motif === "back_rank" || f.mate) out.push(t("play.coach.t_mate", { line: f.line }));
+  else if (f.motif === "hanging" && targets[0]) out.push(t("play.coach.t_hanging", { reply, piece: piece(targets[0][1]), square: targets[0][0] }));
+  else if (f.motif === "fork") out.push(t("play.coach.t_fork", { reply, a: on(targets[0]), b: on(targets[1]) }));
+  else if (f.motif) out.push(t("play.coach.t_tactic", { line: f.line }));
+  else return [t("play.coach.t_none", { move: answer.san })];
+  if (f.motif !== "mate" && f.motif !== "back_rank" && !f.mate && f.gain >= 1) out.push(t("play.coach.t_gain", { n: f.gain }));
+  return out;
+}
+
+function drawCoach() {
+  const box = parts.coach, c = coach && S && coach.id === S.id ? coach : null;
+  box.hidden = !(coachOn() || (c && (c.stopped || c.back)));
+  if (box.hidden) return;
+  const out = [el("h3", null, t("play.coach.title"), " ", helpButton("play_coach"))];
+  if (c && c.pending) {
+    out.push(el("p", "pz-verdict bad", t("play.coach.sure")),
+      el("div", "pz-actions", el("button", { class: "btn", type: "button", onclick: () => coachAnswer(true) }, t("play.coach.play_it")),
+        el("button", { class: "btn primary", type: "button", onclick: () => coachAnswer(false) }, t("play.coach.take_back"))));
+  } else if (c && c.checking) {
+    out.push(el("p", "note", t("play.coach.checking")));
+  } else if (coachOn() && S.to_move === "user") {
+    if (c && c.threat && c.threat.ply === S.moves.length) for (const line of threatText(c.threat)) out.push(el("p", null, line));
+    else out.push(el("button", { class: "btn", type: "button", disabled: busy || null, onclick: askThreat }, t("play.coach.threat")));
+  }
+  if (c && (c.moves || c.stopped)) out.push(el("p", "fine", t("play.coach.counts", { moves: n(c.moves), stopped: n(c.stopped), back: n(c.back) })));
+  box.replaceChildren(...out);
 }
 
 function flag() {
@@ -209,9 +318,17 @@ function draw(animate) {
   if (!S) return;
   const whiteToMove = S.turn ? S.turn === "white" : S.moves.length % 2 === 0;
   board.setFlip(S.user_color === "black");
-  board.set({ fen: S.board, last: S.last, check: S.check ? kingSquare(S.board, whiteToMove) : null }, { animate, sound: animate });
-  if (S.to_move === "user" && !busy) board.enable(S.legal.map(([u]) => u), onMove);
-  else board.disable();
+  const c = coach && coach.id === S.id ? coach : null;
+  if (c && c.pending) {  // my move waits for "Play it" or "Take it back" (trainer step 22)
+    board.set({ fen: placement(apply(position(S.board), c.pending.uci)), last: c.pending.uci });
+    board.disable();
+  } else {
+    const threat = c && c.threat && c.threat.uci && c.threat.ply === S.moves.length ? c.threat.uci : null;  // "What does he threaten?"
+    board.set({ fen: S.board, last: S.last, check: S.check ? kingSquare(S.board, whiteToMove) : null,
+      arrows: threat ? [{ from: threat.slice(0, 2), to: threat.slice(2, 4), kind: "bad", dashed: true }] : [] }, { animate, sound: animate });
+    if (S.to_move === "user" && !busy) board.enable(S.legal.map(([u]) => u), onMove);
+    else board.disable();
+  }
   if (S.over && !lastOver) playSound("end");
   lastOver = Boolean(S.over);
   const style = t("play.styles." + S.style);
@@ -227,7 +344,7 @@ function draw(animate) {
   });
   parts.moves.replaceChildren(...list);
   parts.moves.scrollTop = parts.moves.scrollHeight;
-  if (!trainer()) drawAsk();
+  if (!trainer()) { drawAsk(); drawCoach(); }
 }
 
 function drawAsk() {

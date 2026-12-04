@@ -120,7 +120,14 @@
       "coords": "Letters and numbers on the edges (a–h, 1–8)",
       "dots": "Show where the picked-up piece can go",
       "preview": "Preview",
-      "play_move": "Play a move"
+      "play_move": "Play a move",
+      "blind": "Blind puzzles",
+      "blind_hint": "Some puzzles are played from memory: the pieces go after a few seconds. The same switch is in Today.",
+      "blind_on": "Play some puzzles blind",
+      "blind_every": "How often",
+      "blind_one_in": "1 in {n}",
+      "blind_secs": "The pieces stay",
+      "blind_s": "{n} s"
     },
     "account": {
       "username": "chess.com username",
@@ -516,6 +523,22 @@
     "rep_what": [
       "My repertoire",
       "The move you play most in each position you reach (recent games count more), followed as long as you have 3+ games there; your opponents' moves are all the ones you meet that often. A move is flagged when Stockfish says it costs 10+ points of your winning chances, or when 2200+ players play it too and clearly score better with another move (5+ points of score, z >= 2.58). The suggested move: the most played 2200+ move that Stockfish agrees with. Every position is a card in Today's puzzles (3 new a day, on the phone too); the ones you left in last week's games come first."
+    ],
+    "calc": [
+      "Calculation trainer",
+      "The board stays at the puzzle's start while the first moves of its solution are written as text. You play them in your head and find the next move by tapping squares: where the piece is, then where it goes. A half-move is one side's move. Level 1 writes 2 half-moves (your move and the reply), level 2 writes 4, level 3 writes 6. {up} right in a row (new puzzles) moves you up a level, {down} wrong in a row moves you down. The puzzles are your own (ones you haven't had as normal puzzles yet, oldest games first) and a weekly set of Lichess puzzles with long solutions, rated from 300 below your puzzle rating to 100 above. They come back like any puzzle and never move your puzzle rating."
+    ],
+    "play_coach": [
+      "Coach next to me",
+      "When it's on, the app's Stockfish checks each of your moves (a short search, about 0.1 s) before it goes to the bot. If the move costs 20+ points of your chance to win, or leaves a piece hanging, a card asks you to look again: “Play it” sends it anyway, “Take it back” lets you pick another move. “What does he threaten?” shows his best move if it were his turn, as a red arrow. Normal games only: the play-outs count for their schedule, so they stay without help. The bot and its settings don't change. Each game's counts go to Progress > Puzzles."
+    ],
+    "coach_stats": [
+      "Coach in Play",
+      "Week by week, the games you played with the coach next to you: your moves, the big mistakes you tried per 100 moves (a move that would cost 20+ points of your chance to win, counted before any take-back), how often the card stopped you, and how often you took the move back. If the coach helps, the big mistakes you try should fall over the weeks."
+    ],
+    "blind_pz": [
+      "Blind puzzles",
+      "When this is on, about 1 puzzle in {every} is played blind: you see the position for {secs} seconds (or until you press “I'm ready”), then the pieces go and only the squares and coordinates stay. You move by tapping squares, and his replies are written as text. The pieces come back at the end. Settings > Look sets how often and for how long. A blind Lichess puzzle doesn't move your puzzle rating. Calculation puzzles are never blind: they're blind enough."
     ]
   },
   "today": {
@@ -564,7 +587,9 @@
     "po_open": "Open the trainer",
     "first_rep": "First up: your opening repertoire at move {move} (you reached it in {n} games).",
     "rep_left": "In the last {days} days you left your opening repertoire in {games} of {checked} games, most often at move {move}.",
-    "rep_open": "Train your repertoire"
+    "rep_open": "Train your repertoire",
+    "first_calc": "First up: calculation. {n} half-moves are written, then the move is yours to find.",
+    "blind": "Blind puzzles"
   },
   "metrics": {
     "converted": {
@@ -628,6 +653,10 @@
     "rep": {
       "label": "Your repertoire",
       "prompt": "A position of your opening repertoire: play the move you play here."
+    },
+    "calc": {
+      "label": "Calculation",
+      "prompt": "The board stays here. Play the {n} half-moves below in your head, then find the next move."
     }
   },
   "puzzles": {
@@ -704,7 +733,27 @@
     "rep_chose_fix": "You chose to play {move} instead, so the card asks for it now.",
     "rep_decide": "Keep it or switch: Review > Openings > My repertoire.",
     "rep_strong": "2200+ players here: {moves} ({n} games).",
-    "rep_left": "You left your repertoire here in {n} of your recent games."
+    "rep_left": "You left your repertoire here in {n} of your recent games.",
+    "calc_after": "After:",
+    "tap_from": "Tap the square the piece is on, then the square it goes to.",
+    "tap_to": "From {square}: now tap where it goes.",
+    "illegal": "That move isn't possible here. Tap the square the piece is on first.",
+    "blind_title": "Blind puzzle.",
+    "blind_left": "Remember the position: the pieces go in {n} s.",
+    "blind_look": "Look at the board: where is every piece?",
+    "blind_ready": "I'm ready: hide them",
+    "blind_moves": "Played so far: {moves}",
+    "blind_go": "The pieces are gone: find the move from memory.",
+    "blind_done": "The pieces are back. Played blind, it counts like any puzzle.",
+    "blind_done_li": "The pieces are back. Played blind, so your puzzle rating didn't move.",
+    "calc_right": "{move} is right, found after {n} half-moves in your head.",
+    "calc_level": "Calculation level {level} of {max}: {n} half-moves in your head.",
+    "calc_up": "Level up! Now {n} half-moves come before the move.",
+    "calc_down": "Back one level: {n} half-moves before the move, until it feels easy again.",
+    "calc_next": "{run} of {up} right in a row for the next level (new puzzles only).",
+    "calc_top": "You're at the top level.",
+    "calc_this": "This one was a repeat with {n} half-moves.",
+    "calc_replay": "Step through the line below from the board you saw."
   },
   "play": {
     "kicker": "Play",
@@ -779,7 +828,24 @@
     "score_none": "Blind games: none yet.",
     "not_installed": "The bot isn't installed on this computer. Double-click setup_bot.bat once (it downloads about 2 GB), then open Play again.",
     "phone": "Play works in the app on the laptop: the bot runs there.",
-    "who_maia": "Opponent: {bot}"
+    "who_maia": "Opponent: {bot}",
+    "coach": {
+      "title": "Coach next to you",
+      "switch": "Coach next to me",
+      "checking": "The coach is looking at your move…",
+      "sure": "Sure? Look at his checks, captures and threats.",
+      "play_it": "Play it",
+      "take_back": "Take it back",
+      "threat": "What does he threaten?",
+      "t_check": "You're in check: answer that first.",
+      "t_hanging": "If it were his turn: {reply} takes your {piece} on {square}, which isn't protected enough.",
+      "t_fork": "If it were his turn: a fork, {reply} attacks {a} and {b}.",
+      "t_mate": "If it were his turn: mate ({line}).",
+      "t_tactic": "If it were his turn: {line}, and it wins material.",
+      "t_none": "No real threat: if it were his turn, his best move would be {move}, and it wins nothing.",
+      "t_gain": "That would win material worth about {n} pawns.",
+      "counts": "This game: {moves} moves checked · stopped {stopped} · taken back {back}"
+    }
   },
   "playout": {
     "title": "Play-out trainer",
@@ -1126,7 +1192,12 @@
       "tried": "New puzzles tried",
       "right": "Right the first time",
       "finish": "Finish the job",
-      "save": "Save the game"
+      "save": "Save the game",
+      "coach_games": "Games",
+      "coach_moves": "Your moves",
+      "coach_big": "Big mistakes tried per 100 moves",
+      "coach_stopped": "Stopped",
+      "coach_back": "Taken back"
     },
     "all_themes": "All themes",
     "untyped": "No type yet",
@@ -1141,7 +1212,12 @@
     "foresight_row": "Mistakes you haven't made yet",
     "po_weeks": "Play-out trainer, week by week",
     "po_note": "Only the first try of a position on its day counts; a repeat the same day is practice.",
-    "endgame_row": "Your endgames"
+    "endgame_row": "Your endgames",
+    "calc_row": "Calculation",
+    "rep_row": "Your repertoire",
+    "calc_level": "Calculation level: {level} of {max} ({n} half-moves in your head)",
+    "coach_title": "Coach in Play",
+    "coach_none": "No games with the coach in the last 8 weeks: turn it on in Play."
   },
   "facts": {
     "games_of": "{0} games",

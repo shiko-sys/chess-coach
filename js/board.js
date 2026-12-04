@@ -6,6 +6,9 @@
 //   b.set({ fen, last: "e2e4", arrows: [{ from: "g1", to: "f3" }], marks: { e4: "good" } });
 //   b.enable(legalUcis, (uci) => ...)     // let the player move; called with "e2e4" or "e7e8q"
 //   b.disable()
+//   b.blind = true                        // trainer step 21: the pieces shown aren't where they are (hidden, or the
+//                                         // start of a line): any square can be picked, no move dots, coordinates on,
+//                                         // and a move that isn't legal is said so (onSelect(null, "illegal"))
 
 import { el, svgEl } from "./dom.js";
 import { t } from "./i18n.js";
@@ -45,6 +48,7 @@ export class Board {
     this.drag = null;
     this.promo = null;
     this.svg = null;
+    this.blind = false;
     this.unlisten = onLookChange(() => this.draw());
     this.draw();
   }
@@ -106,7 +110,7 @@ export class Board {
   draw() {
     const { fen, last, arrows, marks, check } = this.state;
     const pos = placementOf(fen);
-    const showCoords = this.coords ?? look().coords;
+    const showCoords = this.blind || (this.coords ?? look().coords);
     const svg = svgEl("svg", { viewBox: "0 0 800 800", class: "board" + (this.legal ? " can-move" : ""), role: "img",
       "aria-label": t("board.label", { color: t("puzzles." + (this.flip ? "black" : "white")) }) });
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
@@ -137,7 +141,7 @@ export class Board {
       svg.append(image);
       this.pieces[square] = image;
     }
-    if (this.selected && look().dots) {
+    if (this.selected && look().dots && !this.blind) {
       for (const uci of this.movesFrom(this.selected)) {
         const to = uci.slice(2, 4);
         const [x, y] = this.xy(to);
@@ -194,6 +198,13 @@ export class Board {
       if (event.button !== 0 || this.promo) return;
       const square = this.squareAt(event);
       if (this.selected && this.tryMove(this.selected, square)) return;
+      if (this.blind) {  // any square: first where the piece is, then where it goes
+        const illegal = Boolean(this.selected) && this.selected !== square;
+        this.selected = this.selected ? null : square;
+        this.draw();
+        if (this.onSelect) this.onSelect(this.selected, illegal ? "illegal" : null);
+        return;
+      }
       if (this.movesFrom(square).length) {
         this.selected = this.selected === square ? null : square;
         this.draw();

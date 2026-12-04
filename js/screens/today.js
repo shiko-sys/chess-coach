@@ -2,11 +2,13 @@
 // with today's tasks from the coach's weekly plan. "Start puzzles" opens the puzzle board (#today/puzzles).
 
 import * as api from "../api.js";
-import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, toast } from "../dom.js";
+import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, toast, toggle } from "../dom.js";
 import { locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { focusOf, todaysPlan } from "../coach.js";
-import { apply, day, finishLine, numbered, payloadState, placement, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
+import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel, calcParts, day, finishLine, numbered, payloadState,
+  placement, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
+import { look } from "../look.js";
 import { readCodes, showCodes } from "../sync.js";
 import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
@@ -21,11 +23,13 @@ let board = null;
 let timer = null;
 let lastAt = 0;
 let keyHandler = null;
+let blindTimer = null;   // blind puzzles: the countdown until the pieces go
 
 export function leave() {
   if (board) board.destroy();
   board = null;
   clearTimeout(timer);
+  clearInterval(blindTimer);
   if (keyHandler) document.removeEventListener("keydown", keyHandler);
   keyHandler = null;
 }
@@ -36,7 +40,9 @@ async function getTrainer() {
     trainer = await new Trainer(ctx.data).load();
     trainerItems = items;
     trainerChoices = ctx.data.repertoire_choices;
-    if (cur && !trainer.items.some((p) => p.id === cur.p.id)) cur = null;
+    // a new calculation puzzle is made from its source (calcNew), so it isn't in the list until it's answered
+    const known = (id) => trainer.items.some((p) => p.id === id) || (id.startsWith("calc:") && trainer.calcNew().some((p) => p.id === id));
+    if (cur && !known(cur.p.id)) cur = null;
   }
   return trainer;
 }
@@ -166,7 +172,7 @@ function puzzlesCard() {
         t("puzzles.more", { n: Math.min(set.new_per_day, plan.unseen.length) })));
     }
   }
-  card.append(el("div", "pz", mini, info), syncRow());
+  card.append(el("div", "pz", mini, info), syncRow(), blindRow());
   if (set.top_motif && ctx.data.motif_labels && ctx.data.motif_labels[set.top_motif]) {
     const motif = ctx.data.motif_labels[set.top_motif].toLowerCase();
     card.append(el("div", "pz-foot", el("span", "spark", "✦"),
@@ -184,13 +190,29 @@ function syncRow() {
   return el("div", "pz-sync", button, helpButton("psync"));
 }
 
+// Blind puzzles (trainer step 16, built in step 21): the same switch as in Settings > Look, which also sets how often
+// and how long the pieces stay.
+function blindRow() {
+  const L = look();
+  return el("div", "pz-sync", toggle(L.blind, (on) => ctx.saveSettings({ look: { blind: on } }).catch((e) => toast(e.message, true)),
+    { "aria-label": t("today.blind") }), el("span", null, t("today.blind")),
+  helpButton("blind_pz", { every: L.blind_every, secs: L.blind_secs }));
+}
+
 async function fromPhone(payload) {
   const remote = payloadState(payload);
   const have = new Set(trainer.items.map((p) => p.id));
-  const missing = Object.keys(remote.p).filter((id) => id.startsWith("lichess:") && !have.has(id)).map((id) => id.slice(8));
+  const lost = Object.keys(remote.p).filter((id) => !have.has(id));
+  const calcs = lost.filter((id) => id.startsWith("calc:lichess:"));  // calculation puzzles made from Lichess puzzles
+  const missing = [...new Set([...lost.filter((id) => id.startsWith("lichess:")), ...calcs.map((id) => calcParts(id)[0])])].map((id) => id.slice(8));
   if (missing.length) {  // Lichess puzzles tried on the phone: the laptop makes them from its own download
     const answer = await api.get("/api/lichess?ids=" + encodeURIComponent(missing.join(",")));
-    remote.keep = Object.fromEntries((answer.items || []).map((p) => [p.id, p]));
+    const byId = new Map((answer.items || []).map((p) => [p.id, p]));
+    remote.keep = Object.fromEntries(lost.filter((id) => byId.has(id)).map((id) => [id, byId.get(id)]));
+    for (const id of calcs) {
+      const [src, depth] = calcParts(id), item = byId.has(src) ? calcItem(byId.get(src), depth) : null;
+      if (item) remote.keep[id] = item;
+    }
   }
   const got = trainer.merge(remote);
   await trainer.save();
@@ -200,10 +222,11 @@ async function fromPhone(payload) {
 }
 
 const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
-  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)" };
+  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)", calc: "var(--tc-blitz)" };
 
 // The line under Today's puzzle card about the first puzzle: its game, or for a Lichess puzzle its rating and theme.
 function firstLine(next) {
+  if (next.kind === "calc") return t("today.first_calc", { n: next.depth });
   if (next.kind === "lichess") return t("today.first_lichess", { rating: n(next.rating), theme: t("lichess.groups." + next.group) });
   if (next.kind === "foresight") return next.games ? t("today.first_foresight", { n: n(next.games) }) : t("today.first_foresight_li", { n: n(next.lichess) });
   if (next.kind === "rep") return t("today.first_rep", { n: n(next.games), move: next.move_number });
@@ -312,6 +335,7 @@ function renderPlayer(main) {
   board = new Board(boardBox);
   if (!cur || (cur.answer && cur.seen)) loadNext();
   if (cur) cur.seen = Boolean(cur.answer);
+  if (cur && cur.blind && !cur.blind.hidden) cur.blind.started = false;  // the countdown starts again
   keyHandler = (event) => {
     if (!cur || !cur.answer || (event.target.closest && event.target.closest("input, select, textarea"))) return;
     if (event.key === "ArrowLeft") { stepTo(cur.at - 1); event.preventDefault(); }
@@ -324,7 +348,32 @@ function renderPlayer(main) {
 function loadNext() {
   const p = trainer.next();
   cur = p ? startPuzzle(p) : null;
+  const L = look();
+  if (cur && L.blind && blindPick(p, L.blind_every)) cur.blind = { secs: L.blind_secs, left: L.blind_secs, hidden: false };
   lastAt = 0;
+}
+
+// A blind puzzle: the pieces stay for a few seconds (Settings > Look), then only the squares and coordinates stay.
+function startBlind() {
+  const c = cur;
+  clearInterval(blindTimer);
+  c.blind.started = true;
+  c.blind.left = c.blind.secs;
+  blindTimer = setInterval(() => {
+    if (cur !== c || !board || c.answer) { clearInterval(blindTimer); return; }
+    c.blind.left -= 1;
+    const note = document.querySelector(".pz-blind-left");
+    if (c.blind.left > 0) { if (note) note.textContent = t("puzzles.blind_left", { n: c.blind.left }); return; }
+    hidePieces();
+  }, 1000);
+}
+
+function hidePieces() {
+  clearInterval(blindTimer);
+  if (!cur || !cur.blind) return;
+  cur.blind.hidden = true;
+  cur.t0 = Date.now();
+  draw();
 }
 
 function updateHead() {
@@ -345,14 +394,20 @@ function draw(panel = document.querySelector(".pz-panel"), boardBox = document.q
   boardBox.hidden = false;
   drawBoard(false);
   panel.replaceChildren(...(cur.answer ? afterPanel() : beforePanel()));
+  if (cur.blind && !cur.blind.hidden && !cur.blind.started && !cur.answer) startBlind();
 }
 
+// Before the answer a calculation puzzle shows its start (the written moves are played in your head) and a blind one,
+// once the pieces have gone, an empty board; both take moves by squares (board.blind).
 function drawBoard(animate) {
-  const p = cur.p;
+  const p = cur.p, calc = p.kind === "calc";
   board.setFlip(p.color === "black");
+  const hidden = Boolean(cur.blind && cur.blind.hidden);
+  board.blind = !cur.answer && (calc || hidden);
   if (!cur.answer) {
-    board.set({ fen: placement(cur.pos), last: cur.last }, { animate, sound: animate });
-    if (cur.busy) board.disable();
+    const shown = calc ? cur.start : hidden ? {} : cur.pos;
+    board.set({ fen: placement(shown), last: calc ? p.last : cur.last }, { animate: animate && !hidden, sound: animate });
+    if (cur.busy || (cur.blind && !hidden)) board.disable();
     else board.enable(cur.node.legal.map(([u]) => u), onMove);
     return;
   }
@@ -381,6 +436,7 @@ function drawBoard(animate) {
 }
 
 function onMove(uci, { dropped } = {}) {
+  if (!cur) return;
   const c = cur, node = c.node;
   const legal = node.legal.find(([u]) => u === uci);
   c.pos = apply(c.pos, uci);
@@ -388,7 +444,9 @@ function onMove(uci, { dropped } = {}) {
   c.last = uci;
   const right = node.right.includes(uci);
   const branch = right && node.branches ? node.branches[uci] : null;
-  board.set({ fen: placement(c.pos), last: uci }, { animate: !dropped, sound: true });
+  if (c.p.kind === "calc") { finish(right, uci, branch); return; }  // one move to find
+  const hidden = Boolean(c.blind && c.blind.hidden);  // a blind puzzle: the board stays empty, the moves are written
+  board.set({ fen: placement(hidden ? {} : c.pos), last: uci }, { animate: !dropped && !hidden, sound: true });
   if (branch && branch.next && branch.line.length > 1) {
     c.busy = true;
     board.disable();
@@ -404,7 +462,7 @@ function onMove(uci, { dropped } = {}) {
       c.step += 1;
       c.busy = false;
       c.hint = null;
-      board.set({ fen: placement(c.pos), last: reply }, { animate: true });
+      board.set({ fen: placement(hidden ? {} : c.pos), last: reply }, { animate: !hidden, sound: true });
       board.enable(c.node.legal.map(([u]) => u), onMove);
       document.querySelector(".pz-panel").replaceChildren(...beforePanel());
     }, 650);
@@ -414,8 +472,9 @@ function onMove(uci, { dropped } = {}) {
 }
 
 function finish(right, uci, branch) {
-  const result = trainer.answer(cur.p, right, (Date.now() - cur.t0) / 1000);
-  cur.answer = { uci, right, before: result.before, after: result.after, rating: result.rating };
+  clearInterval(blindTimer);
+  const result = trainer.answer(cur.p, right, (Date.now() - cur.t0) / 1000, { blind: Boolean(cur.blind) });
+  cur.answer = { uci, right, before: result.before, after: result.after, rating: result.rating, calc: result.calc };
   finishLine(cur, right, uci, branch);
   lastAt = cur.at;
   playSound(right ? "end" : "move");
@@ -440,6 +499,7 @@ function stepTo(at) {
 }
 
 function metaLine(p) {
+  if (p.kind === "calc") return metaLine({ ...p, kind: p.src_kind });  // the puzzle it was made from
   if (p.kind === "rep") return t("puzzles.meta_rep", { n: n(p.games), opening: p.opening ? " · " + (openingAr(p.opening) || p.opening) : "" });
   if (p.kind === "lichess") return t("puzzles.meta_lichess", { rating: n(p.rating), theme: t("lichess.groups." + p.group) });
   if (p.kind === "foresight") {
@@ -455,28 +515,47 @@ function tag(p, review) {
     t("kinds." + p.kind + ".label") + (review ? " · " + t("puzzles.review") : ""));
 }
 
+// The move being found: a calculation puzzle's comes after its written half-moves.
+const moveNumber = (c) => c.p.move_number + (c.p.kind === "calc" ? c.p.depth / 2 : c.step - 1);
+const writtenMoves = (c, moves) => moves.map((m, i) => numbered({ p: c.p, line: moves }, i)).join(" ");
+
 function beforePanel() {
-  const c = cur, p = c.p;
+  const c = cur, p = c.p, calc = p.kind === "calc";
   const color = t("puzzles." + p.color);
-  const moveNo = p.move_number + c.step - 1;
-  const prompt = c.step > 1 ? t("puzzles.keep_going", { step: c.step, max: trainer.set.max_moves }) : t("kinds." + p.kind + ".prompt");
-  const hint = c.busy ? t("puzzles.answering") : t("puzzles.tap_piece", { color: color.toLowerCase() });
-  return [
-    tag(p, trainer.st(p)),
-    el("p", "pz-prompt", prompt),
-    el("p", "pz-turn", t("puzzles.to_move", { color, move: moveNo })),
-    el("p", "pz-meta", metaLine(p)),
-    hintLine(hint, color),
-    el("div", "pz-actions", el("button", { class: "btn", type: "button", onclick: giveUp, disabled: c.busy || null }, t("puzzles.show"))),
-  ];
+  const hidden = Boolean(c.blind && c.blind.hidden), squares = calc || hidden;
+  const prompt = calc ? t("kinds.calc.prompt", { n: p.depth }) : c.step > 1 ? t("puzzles.keep_going", { step: c.step, max: trainer.set.max_moves })
+    : t("kinds." + p.kind + ".prompt");
+  const hint = c.busy ? t("puzzles.answering") : c.blind && !hidden ? t("puzzles.blind_look")
+    : squares ? t("puzzles.tap_from") : t("puzzles.tap_piece", { color: color.toLowerCase() });
+  const out = [tag(p, trainer.st(p)), el("p", "pz-prompt", prompt)];
+  if (calc) out.push(el("p", "pz-written", el("b", null, t("puzzles.calc_after")), " ", writtenMoves(c, c.moves)));
+  out.push(el("p", "pz-turn", t("puzzles.to_move", { color, move: moveNumber(c) })), el("p", "pz-meta", metaLine(p)));
+  if (c.blind && !hidden) {
+    out.push(el("p", "pz-written", el("b", null, t("puzzles.blind_title")), " ",
+      el("span", "pz-blind-left", t("puzzles.blind_left", { n: c.blind.left })), " ", helpButton("blind_pz", { every: look().blind_every, secs: c.blind.secs })));
+  } else if (hidden) {
+    out.push(el("p", "pz-written", el("b", null, t("puzzles.blind_title")), " ",
+      c.moves.length ? t("puzzles.blind_moves", { moves: writtenMoves(c, c.moves) }) : t("puzzles.blind_go")));
+  }
+  out.push(hintLine(hint, color, squares));
+  const actions = el("div", "pz-actions");
+  if (c.blind && !hidden) actions.append(el("button", { class: "btn primary", type: "button", onclick: hidePieces }, t("puzzles.blind_ready")));
+  actions.append(el("button", { class: "btn", type: "button", onclick: giveUp, disabled: c.busy || null }, t("puzzles.show")));
+  out.push(actions);
+  return out;
 }
 
-// The hint under the prompt follows the board: pick up a piece, put it down, or "that piece can't move".
-function hintLine(text, color) {
+// The hint under the prompt follows the board: pick up a piece, put it down, or "that piece can't move". With moves by
+// squares (calculation, blind): the square picked, or "that move isn't possible".
+function hintLine(text, color, squares = false) {
   const line = el("p", "pz-hint", text);
   if (board) {
     board.onSelect = (square, why) => {
       if (cur && cur.busy) return;
+      if (squares) {
+        line.textContent = square ? t("puzzles.tap_to", { square }) : why === "illegal" ? t("puzzles.illegal") : t("puzzles.tap_from");
+        return;
+      }
       line.textContent = square ? t("puzzles.tap_square") : why === "no-move" ? t("puzzles.no_move")
         : t("puzzles.tap_piece", { color: color.toLowerCase() });
     };
@@ -487,7 +566,7 @@ function hintLine(text, color) {
 function afterPanel() {
   const c = cur, p = c.p, a = c.answer;
   const white = p.color === "white";
-  const moveNo = p.move_number + c.step - 1;
+  const moveNo = moveNumber(c);
   const label = (san) => `${moveNo}${white ? "." : "..."} ${san}`;
   const lines = c.node.lines || p.lines;
   const out = [tag(p, a.before)];
@@ -495,6 +574,7 @@ function afterPanel() {
   if (a.right) {
     verdict = [t("puzzles.right"), "good"];
     detail = c.step > 1 ? t("puzzles.found_all", { n: c.step })
+      : p.kind === "calc" ? t("puzzles.calc_right", { move: label(c.moves[c.moves.length - 1].san), n: p.depth })
       : p.kind === "foresight" ? t("puzzles.fs_right", { move: label(c.moves[0].san) })
       : p.kind === "rep" ? t("puzzles.rep_right", { move: label(c.moves[0].san) })
       : p.kind === "endgame" ? t("puzzles.eg_right", { move: label(c.moves[0].san), result: t("eg.results." + p.tb.goal) })
@@ -520,7 +600,9 @@ function afterPanel() {
     out.push(el("p", "pz-note", t("puzzles.theme", { motif: ctx.data.motif_labels[p.motif] }) +
       (p.motif === trainer.set.top_motif ? t("puzzles.your_top") : "")));
   }
-  if (p.kind === "lichess") {
+  if (c.blind) out.push(el("p", "pz-note", t(p.kind === "lichess" ? "puzzles.blind_done_li" : "puzzles.blind_done")));
+  if (p.kind === "calc") out.push(calcBox(p, a));
+  else if (p.kind === "lichess") {
     out.push(el("p", "pz-note", t("puzzles.theme", { motif: t("lichess.groups." + p.group) })));
     if (a.rating) {
       const now = Math.round(a.rating.after.r), change = now - Math.round(a.rating.before.r);
@@ -539,7 +621,7 @@ function afterPanel() {
   }
   out.push(makeStepper(), el("p", "pz-note", scheduleText(a.after)), el("p", "pz-meta", metaLine(p)));
   if (p.link) out.push(el("p", null, el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(p.link) },
-    t(p.kind === "lichess" ? "puzzles.lichess_link" : "puzzles.chesscom"))));
+    t((p.src_kind || p.kind) === "lichess" ? "puzzles.lichess_link" : "puzzles.chesscom"))));
   out.push(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => { loadNext(); draw(); window.scrollTo(0, 0); } }, t("puzzles.next"))));
   return out;
 }
@@ -553,6 +635,23 @@ function foresightBox(p, a) {
     t("puzzles.fs_likely", { move: label, p: pct(p.prob) }), " ", helpButton("foresight")));
   for (const line of whyText(p.why, ctx.data.motif_labels || {}, { drop: "puzzles.fs_drop", best: false })) box.append(el("p", null, line));
   if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
+  return box;
+}
+
+// Trainer step 21: my calculation level (how many half-moves are written before the move to find), and how far it is
+// to the next one; the stepper below starts from the board I saw, so the written moves can be replayed.
+function calcBox(p, a) {
+  const box = el("div", "pz-foresight");
+  const lv = a.calc ? a.calc.after : calcLevel(trainer.state.log);
+  const up = a.calc && a.calc.after.level > a.calc.before.level, down = a.calc && a.calc.after.level < a.calc.before.level;
+  box.append(el("p", null, el("b", null, t("puzzles.calc_level", { level: lv.level, max: CALC_DEPTHS.length, n: lv.depth })), " ",
+    helpButton("calc", { up: CALC_UP, down: CALC_DOWN })));
+  if (up) box.append(el("p", null, t("puzzles.calc_up", { n: lv.depth })));
+  else if (down) box.append(el("p", null, t("puzzles.calc_down", { n: lv.depth })));
+  else if (lv.level < CALC_DEPTHS.length) box.append(el("p", "pz-meta", t("puzzles.calc_next", { run: lv.run, up: CALC_UP })));
+  else box.append(el("p", "pz-meta", t("puzzles.calc_top")));
+  if (p.depth !== lv.depth) box.append(el("p", "pz-meta", t("puzzles.calc_this", { n: p.depth })));
+  box.append(el("p", "pz-meta", t("puzzles.calc_replay")));
   return box;
 }
 

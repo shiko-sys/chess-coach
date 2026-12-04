@@ -13,6 +13,12 @@
 //
 // Puzzle ids "<game>:<ply>:<kind>", "lichess:<id>" and "foresight:<position>" never change, so saved progress always
 // finds its puzzle.
+//
+// The calculation trainer (trainer step 21): a puzzle of 3+ half-moves (your own, after you tried it, or one of the
+// week's Lichess calculation set) with the board kept at its start; the first 2, 4 or 6 half-moves of its solution are
+// written as text and you find the next move in your head. Id "calc:<puzzle id>:<half-moves>". Your level (how many
+// half-moves) is worked out from the log, so both devices agree: CALC_UP right in a row at a level moves it up,
+// CALC_DOWN wrong in a row moves it down (new puzzles only).
 
 import * as api from "./api.js";
 
@@ -93,6 +99,59 @@ function hash(text) {  // FNV-1a: a pseudo-random number per text, the same ever
   return h >>> 0;
 }
 
+// Blind puzzles (trainer step 16, built in step 21): about 1 puzzle in `every` is played blind, picked by its id and
+// the day, so the choice doesn't change when the page is drawn again. Calculation puzzles are blind already.
+export function blindPick(p, every) {
+  return Boolean(every) && p.kind !== "calc" && hash(`${day()}:blind:${p.id}`) % every === 0;
+}
+
+// ---------------------------------------------------------------- the calculation trainer (trainer step 21)
+export const CALC_DEPTHS = [2, 4, 6];  // the half-moves written as text at levels 1, 2 and 3
+export const CALC_UP = 5;              // right in a row (new puzzles) to move up a level
+export const CALC_DOWN = 3;            // wrong in a row to move down
+const isCalcId = (id) => id.startsWith("calc:");
+
+export function calcParts(id) {  // "calc:lichess:abc:4" -> ["lichess:abc", 4]
+  const cut = id.lastIndexOf(":");
+  return [id.slice(5, cut), Number(id.slice(cut + 1))];
+}
+
+// The level from the answers in the log (first tries of calculation puzzles, oldest first): { level, run, miss, depth }.
+export function calcLevel(log) {
+  let level = 1, run = 0, miss = 0;
+  for (const e of [...(log || [])].filter((x) => x.f && isCalcId(x.id)).sort((a, b) => a.t - b.t)) {
+    if (calcParts(e.id)[1] !== CALC_DEPTHS[level - 1]) continue;
+    if (e.r) {
+      run += 1; miss = 0;
+      if (run >= CALC_UP && level < CALC_DEPTHS.length) { level += 1; run = 0; }
+    } else {
+      miss += 1; run = 0;
+      if (miss >= CALC_DOWN && level > 1) { level -= 1; miss = 0; }
+    }
+  }
+  return { level, run, miss, depth: CALC_DEPTHS[level - 1] };
+}
+
+// A puzzle as a calculation puzzle: its solution's best line for `depth` half-moves, then the step after it (its legal
+// moves, right answers and branches come from the puzzle's solution tree). null when the solution is shorter.
+export function calcItem(src, depth) {
+  let node = src.tree ? { ...src.tree, legal: src.legal, lines: src.lines } : null;
+  const shown = [];
+  while (node && shown.length < depth) {
+    const branch = node.branches && node.branches[node.best];
+    if (!branch || !branch.next || branch.line.length < 2) return null;
+    shown.push(branch.line[0], branch.line[1]);
+    node = branch.next;
+  }
+  if (!node || !node.legal || !node.right) return null;
+  const { tree, legal, right, lines, reply, reply_san, explain, ...rest } = src;
+  const best = node.branches && node.branches[node.best];
+  return { ...rest, id: `calc:${src.id}:${depth}`, kind: "calc", src: src.id, src_kind: src.kind, depth, shown,
+    legal: node.legal, right: node.right, lines: node.lines || [[node.best, null, null]],
+    reply: best && best.line[1] ? best.line[1][0] : null, reply_san: best && best.line[1] ? best.line[1][1] : null,
+    tree: node.branches ? { right: node.right, best: node.best, branches: node.branches } : undefined };
+}
+
 // ---------------------------------------------------------------- positions (the page doesn't know chess rules:
 // Python sent every legal move with the puzzle)
 export function position(placement) {
@@ -140,13 +199,14 @@ export function apply(pos, uci) {
 
 // ---------------------------------------------------------------- the trainer: today's plan and the answers
 function emptyState() {
-  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, extra: 0, log: [], keep: {}, rating: null };
+  return { v: 2, p: {}, day: "", fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, freshCa: 0, extra: 0, log: [], keep: {}, rating: null };
 }
 
 const isLichess = (id) => id.startsWith("lichess:");
 const isForesight = (id) => id.startsWith("foresight:");
 const isEndgame = (id) => id.endsWith(":endgame");
 const isRep = (id) => id.startsWith("rep:");
+const isOther = (id) => isLichess(id) || isForesight(id) || isEndgame(id) || isRep(id) || isCalcId(id);  // not one of my own
 
 // Trainer step 20: my keep / fix choices (repertoire.json, newer than the numbers) decide the move a repertoire card asks
 // for: "fix" = the suggested move, "keep" = my own.
@@ -169,13 +229,15 @@ export class Trainer {
     this.endgame = puzzles.endgame || [];  // my endgames, judged by the tablebase (endgames.page_item)
     this.rep = repCards(puzzles.repertoire || [], data && data.repertoire_choices);  // my opening repertoire (step 20)
     this.pool = puzzles.lichess || [];  // today's Lichess set (lichess.page_pool)
+    this.calcPool = puzzles.calc || [];  // this week's Lichess calculation set (lichess.calc_pool, step 21)
     this.set = Object.assign({ new_per_day: 10, lichess_per_day: 5, lichess_window: 150, margin: 5, days: 60, blunders: 150,
       keep_days: 183, open_win_chance: [20, 80], top_motif: null, top_share: 0.5, max_moves: 3, foresight_per_day: 3,
-      endgame_per_day: 2, rep_per_day: 3 },
+      endgame_per_day: 2, rep_per_day: 3, calc_per_day: 3 },
     puzzles.settings || {});
     this.laptop = (data && data.puzzle_progress) || null;  // on the phone: the laptop's progress at its last publish
     this.state = emptyState();
     this.lichess = this.pool.slice();
+    this.calc = [];  // the calculation puzzles tried (new ones: calcNew)
     this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.lichess];
   }
 
@@ -212,11 +274,12 @@ export class Trainer {
     const today = day(), byId = new Map(this.items.map((p) => [p.id, p]));
     const firsts = (this.state.log || []).filter((e) => e.d === today && e.f);
     if (this.state.day !== today) Object.assign(this.state, { day: today, extra: 0 });
-    this.state.fresh = firsts.filter((e) => !isLichess(e.id) && !isForesight(e.id) && !isEndgame(e.id) && !isRep(e.id)).length;
+    this.state.fresh = firsts.filter((e) => !isOther(e.id)).length;
     this.state.freshLi = firsts.filter((e) => isLichess(e.id)).length;
     this.state.freshFs = firsts.filter((e) => isForesight(e.id)).length;
     this.state.freshEg = firsts.filter((e) => isEndgame(e.id)).length;
     this.state.freshRp = firsts.filter((e) => isRep(e.id)).length;
+    this.state.freshCa = firsts.filter((e) => isCalcId(e.id)).length;
     this.state.freshTop = this.set.top_motif ? firsts.filter((e) => (byId.get(e.id) || {}).motif === this.set.top_motif).length : 0;
   }
 
@@ -224,11 +287,41 @@ export class Trainer {
   // the day's Lichess set has changed.
   mergeItems() {
     const ids = new Set([...this.own, ...this.foresight, ...this.rep, ...this.endgame].map((p) => p.id));
+    const keep = this.state.keep || {};
     this.lichess = [];
-    for (const p of [...Object.values(this.state.keep || {}), ...this.pool]) {
-      if (!ids.has(p.id)) { ids.add(p.id); this.lichess.push(p); }
+    for (const p of [...Object.values(keep), ...this.pool]) {
+      if (p.kind !== "calc" && !ids.has(p.id)) { ids.add(p.id); this.lichess.push(p); }
     }
-    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.lichess];
+    // the calculation puzzles tried: a kept one (from a Lichess puzzle), else made again from my own puzzle
+    const sources = new Map([...this.own, ...this.calcPool].map((p) => [p.id, p]));
+    this.calc = [];
+    for (const id of Object.keys(this.state.p)) {
+      if (!isCalcId(id)) continue;
+      const [src, depth] = calcParts(id);
+      const item = keep[id] || (sources.has(src) ? calcItem(sources.get(src), depth) : null);
+      if (item) this.calc.push(item);
+    }
+    this.items = [...this.own, ...this.foresight, ...this.rep, ...this.endgame, ...this.calc, ...this.lichess];
+  }
+
+  // The puzzles that were used for calculation (by their own id): they don't come as normal new puzzles, and the
+  // other way round.
+  calcUsed() {
+    return new Set(Object.keys(this.state.p).filter(isCalcId).map((id) => calcParts(id)[0]));
+  }
+
+  // New calculation puzzles at my level: the week's Lichess set for that level and my own puzzles I haven't tried
+  // (the oldest games first: new puzzles from my games start from the newest), taking turns (who goes first changes
+  // with each puzzle tried).
+  calcNew(used = this.calcUsed()) {
+    const { level, depth } = calcLevel(this.state.log);
+    const made = (list) => list.map((src) => calcItem(src, depth)).filter(Boolean);
+    const li = made(this.calcPool.filter((p) => p.level === level && !used.has(p.id)));
+    const own = made(this.own.filter((p) => !this.st(p) && !used.has(p.id) && p.tree).reverse());
+    const [first, second] = used.size % 2 ? [own, li] : [li, own];
+    const out = [];
+    for (let i = 0; i < Math.max(li.length, own.length); i++) out.push(...[first[i], second[i]].filter(Boolean));
+    return out;
   }
 
   save() {  // one save at a time, in order: two quick answers can't arrive the wrong way round
@@ -249,27 +342,33 @@ export class Trainer {
   // rating.
   plan() {
     const today = day();
-    if (this.state.day !== today) Object.assign(this.state, { day: today, fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, extra: 0 });
+    if (this.state.day !== today) Object.assign(this.state, { day: today, fresh: 0, freshTop: 0, freshLi: 0, freshFs: 0, freshEg: 0, freshRp: 0, freshCa: 0, extra: 0 });
     // a repertoire position I left in a game after my last answer there comes back today (trainer step 20)
     const left = (p, s) => p.left_day && p.left_day > dayOf(new Date(s.c.last_review || 0));
     const due = this.items.filter((p) => { const s = this.st(p); return s && s.c && (dueDay(s) <= today || left(p, s)); })
       .sort((a, b) => new Date(this.st(a).c.due) - new Date(this.st(b).c.due));
-    const unseenOwn = this.own.filter((p) => !this.st(p)), unseenLi = this.lichess.filter((p) => !this.st(p));
+    const used = this.calcUsed();
+    const unseenOwn = this.own.filter((p) => !this.st(p) && !used.has(p.id)), unseenLi = this.lichess.filter((p) => !this.st(p));
     const unseenFs = this.foresight.filter((p) => !this.st(p) && !p.old);
     const unseenEg = this.endgame.filter((p) => !this.st(p));
     const unseenRp = this.rep.filter((p) => !this.st(p));
+    const unseenCa = this.calcNew(used);
     const leftRp = unseenRp.filter((p) => p.left), otherRp = unseenRp.filter((p) => !p.left);
     const extra = this.state.extra || 0, limit = this.set.new_per_day + extra;
     const liLimit = this.set.lichess_per_day + Math.round(extra / 2);
     const fsLimit = this.set.foresight_per_day + Math.round(extra / 3);
     const egLimit = this.set.endgame_per_day + Math.round(extra / 5);
     const rpLimit = this.set.rep_per_day + Math.round(extra / 3);
-    const fresh = [...this.fresh(unseenOwn, limit, Math.max(0, limit - this.state.fresh), today),
+    const caLimit = this.set.calc_per_day + Math.round(extra / 3);
+    const ownFresh = this.fresh(unseenOwn, limit, Math.max(0, limit - this.state.fresh), today);
+    const pickedOwn = new Set(ownFresh.map((p) => p.id));  // a puzzle that is new today as itself isn't a calculation one too
+    const fresh = [...ownFresh,
       ...unseenFs.slice(0, Math.max(0, fsLimit - (this.state.freshFs || 0))),
       ...[...leftRp, ...otherRp].slice(0, Math.max(0, rpLimit - (this.state.freshRp || 0))),  // the ones I just left first
       ...unseenEg.slice(0, Math.max(0, egLimit - (this.state.freshEg || 0))),
+      ...unseenCa.filter((p) => !pickedOwn.has(p.src)).slice(0, Math.max(0, caLimit - (this.state.freshCa || 0))),
       ...this.near(unseenLi, Math.max(0, liLimit - (this.state.freshLi || 0)))];
-    return { due, unseen: [...unseenOwn, ...unseenFs, ...unseenRp, ...unseenEg, ...unseenLi], fresh };
+    return { due, unseen: [...unseenOwn, ...unseenFs, ...unseenRp, ...unseenEg, ...unseenCa.filter((p) => p.src_kind === "lichess"), ...unseenLi], fresh };
   }
 
   fresh(unseen, limit, left, today) {
@@ -304,9 +403,9 @@ export class Trainer {
   }
 
   // Count an answer (right = every step right; "Show the answer" counts as wrong), let FSRS set when the puzzle comes
-  // back, move the puzzle rating for a Lichess puzzle, save. Wrong = "again"; right = "good"; a repeat right in under
-  // FAST_SECONDS = "easy".
-  answer(p, right, seconds = null) {
+  // back, move the puzzle rating for a Lichess puzzle (not when it was played blind: that's a harder game), save.
+  // Wrong = "again"; right = "good"; a repeat right in under FAST_SECONDS = "easy".
+  answer(p, right, seconds = null, { blind = false } = {}) {
     const before = this.st(p);
     const now = new Date();
     const R = FSRS.Rating;
@@ -314,20 +413,24 @@ export class Trainer {
     const card = fsrs().next(before ? asCard(before.c) : FSRS.createEmptyCard(now), now, grade).card;
     const after = { c: plainCard(card), first: before ? before.first : right ? 1 : 0, tries: ((before && before.tries) || 0) + 1 };
     const lichess = p.kind === "lichess", foresight = p.kind === "foresight", endgame = p.kind === "endgame", rep = p.kind === "rep";
+    const calc = p.kind === "calc", level = calc ? calcLevel(this.state.log) : null;
     if (!before && lichess) this.state.freshLi = (this.state.freshLi || 0) + 1;
     if (!before && foresight) this.state.freshFs = (this.state.freshFs || 0) + 1;
     if (!before && endgame) this.state.freshEg = (this.state.freshEg || 0) + 1;
     if (!before && rep) this.state.freshRp = (this.state.freshRp || 0) + 1;
-    if (!before && !lichess && !foresight && !endgame && !rep) {
+    if (!before && calc) this.state.freshCa = (this.state.freshCa || 0) + 1;
+    if (!before && !isOther(p.id)) {
       this.state.fresh += 1;
       if (p.motif && p.motif === this.set.top_motif) this.state.freshTop = (this.state.freshTop || 0) + 1;
     }
     this.state.p[p.id] = after;
     const entry = { t: now.getTime(), d: day(), id: p.id, r: right ? 1 : 0, f: before ? 0 : 1, g: grade };
     let rating = null;
-    if (lichess) {
+    if (lichess || (calc && p.src_kind === "lichess")) {  // kept, so it can come back after the week's set changed
       this.state.keep = this.state.keep || {};
       this.state.keep[p.id] = p;
+    }
+    if (lichess && !blind) {
       const old = this.rating();
       this.state.rating = { ...glicko(old, { r: p.rating, rd: p.rd || 80 }, right ? 1 : 0), n: (old.n || 0) + 1 };
       rating = { before: old, after: this.state.rating };
@@ -336,8 +439,10 @@ export class Trainer {
     const oldest = day(-LOG_DAYS);
     this.state.log = (this.state.log || []).filter((e) => e.d >= oldest);
     this.state.log.push(entry);
+    if (calc && !before) this.mergeItems();  // it joins the puzzles tried
     this.save();
-    return { before, after: { ...after, due: dueDay(after), learned: isLearned(after), fresh: !before }, rating };
+    return { before, after: { ...after, due: dueDay(after), learned: isLearned(after), fresh: !before }, rating,
+      calc: calc ? { before: level, after: calcLevel(this.state.log) } : null };
   }
 
   moreToday() {
@@ -448,12 +553,15 @@ function boxCard(id, s) {  // a puzzle with no answer left in the log: a card wi
 
 // ---------------------------------------------------------------- one puzzle on the board
 // node: the step being solved (the first position, or a later step of the solution tree); moves: what was played so
-// far. After the end, line + positions + at drive the back and next buttons.
+// far. After the end, line + positions + at drive the back and next buttons. A calculation puzzle starts with its
+// written half-moves already played (pos), while the board still shows `start`.
 export function startPuzzle(p) {
   const start = position(p.board);
+  let pos = start;
+  const moves = (p.shown || []).map(([uci, san]) => { pos = apply(pos, uci); return { uci, san, who: "shown" }; });
   return { p, node: { right: p.right, legal: p.legal, lines: p.lines, branches: p.tree ? p.tree.branches : null,
     best: p.tree ? p.tree.best : null },
-    step: 1, moves: [], start, pos: start, last: p.last, busy: false, answer: null, line: null, positions: null, at: 0,
+    step: 1, moves, start, pos, last: p.last, busy: false, answer: null, line: null, positions: null, at: 0,
     wrong: null, t0: Date.now() };
 }
 

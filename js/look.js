@@ -2,7 +2,8 @@
 // Applying the look sets CSS variables on <html>, so every board in the app changes at once.
 
 export const DEFAULT_LOOK = { theme: "dark", board: "classic", pieces: "cburnett", last: "sun", sel: "sun", arrow: "green",
-  speed: "normal", sound: true, volume: 0.6, coords: true, dots: true };  // the same as chess_coach/profile.py
+  speed: "normal", sound: true, volume: 0.6, coords: true, dots: true,
+  blind: false, blind_every: 5, blind_secs: 10 };  // the same as chess_coach/profile.py (blind puzzles: trainer step 21)
 
 // [id, light square, dark square]: the app's own colors.
 export const BOARDS = [
