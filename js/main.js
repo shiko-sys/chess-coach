@@ -291,4 +291,10 @@ async function boot() {
   }
 }
 
+// A page's intro under its tabs is two lines until it is clicked (app.css; the user on 2026-12-04: "too much text").
+document.addEventListener("click", (event) => {
+  const intro = event.target.closest(".subnav + div > p.note:first-child");
+  if (intro && !event.target.closest("a, button")) intro.classList.toggle("open");
+});
+
 boot();

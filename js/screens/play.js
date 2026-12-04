@@ -10,6 +10,7 @@ import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board, kingSquare } from "../board.js";
 import { apply, placement, position, reviewCard } from "../puzzles.js";
+import { markToday } from "../daily.js";
 import { play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
 import * as EG from "./endgames.js";
@@ -128,20 +129,27 @@ function renderGameSetup(panel, bot) {
     }));
   };
   drawOpponents();
-  const setup = el("div", "card play-setup",
-    el("h3", null, t("play.opponent")), opponents,
-    el("div", "play-row", el("span", "lbl", t("play.color")),
-      seg(["white", "black", "random"].map((c) => [c, t("play.colors." + c)]), choice.color, (c) => (choice.color = c))),
-    el("div", "play-row", el("span", "lbl", t("play.style")),
-      seg(["bullet", "blitz", "rapid"].map((s) => [s, t("play.styles." + s)]), choice.style, (s) => (choice.style = s))),
+  // the choices, one big button, and the rest folded (the user on 2026-12-04: "too much"); during a game only the game
+  // shows (draw() hides this), with "End the game" in it
+  parts.newButton.classList.add("big");
+  const more = el("details", "play-more", el("summary", null, t("play.more")),
     el("div", "play-row", el("span", "lbl", t("play.coach.switch")),
       toggle((ctx.state.settings.training || {}).play_coach, (on) => ctx.saveSettings({ training: { play_coach: on } }).then(() => draw(false)).catch(() => {}),
         { "aria-label": t("play.coach.switch") }), helpButton("play_coach")),
     el("div", "play-row", el("span", "lbl", t("play.quiz.switch")),
       toggle((ctx.state.settings.training || {}).pop_quiz, (on) => ctx.saveSettings({ training: { pop_quiz: on } }).then(() => draw(false)).catch(() => {}),
         { "aria-label": t("play.quiz.switch") }), helpButton("pop_quiz")),
-    el("div", "pz-actions", parts.newButton, parts.endButton), parts.info);
-  panel.append(setup, el("div", "card", parts.score));
+    parts.info);
+  parts.setup = el("div", "card play-setup",
+    el("h3", null, t("play.opponent")), opponents,
+    el("div", "play-row", el("span", "lbl", t("play.color")),
+      seg(["white", "black", "random"].map((c) => [c, t("play.colors." + c)]), choice.color, (c) => (choice.color = c))),
+    el("div", "play-row", el("span", "lbl", t("play.style")),
+      seg(["bullet", "blitz", "rapid"].map((s) => [s, t("play.styles." + s)]), choice.style, (s) => (choice.style = s))),
+    parts.newButton, more);
+  parts.scoreCard = el("div", "card", parts.score);
+  panel.querySelector(".play-game").append(el("div", "pz-actions", parts.endButton));
+  panel.append(parts.setup, parts.scoreCard);
 }
 
 async function run(task) {
@@ -452,6 +460,10 @@ function draw(animate) {
   parts.status.textContent = statusText();
   parts.newButton.disabled = busy || !info;
   parts.endButton.disabled = busy || !S || Boolean(S.over);
+  const playing = Boolean(S && !S.over);
+  if (parts.setup) parts.setup.hidden = playing;
+  if (parts.scoreCard) parts.scoreCard.hidden = playing;
+  parts.endButton.hidden = !playing;
   if (trainer()) drawTrainer();
   if (!S) return;
   const whiteToMove = S.turn ? S.turn === "white" : S.moves.length % 2 === 0;
@@ -468,7 +480,10 @@ function draw(animate) {
     if (S.to_move === "user" && !busy && !quizWaits()) board.enable(S.legal.map(([u]) => u), onMove);
     else board.disable();
   }
-  if (S.over && !lastOver) playSound("end");
+  if (S.over && !lastOver) {
+    playSound("end");
+    if (S.moves.length >= 10) markToday("played");  // Today's second step
+  }
   lastOver = Boolean(S.over);
   const style = t("play.styles." + S.style);
   const source = S.source && !S.playout ? " · " + (S.source === "book" ? t("play.from_book") : t("play.from_model")) : "";

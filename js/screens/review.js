@@ -12,7 +12,8 @@ import * as AO from "./after_opening.js";
 import * as EX from "./explorer.js";
 import * as REP from "./repertoire.js";
 import { Board } from "../board.js";
-import { scopeOf, scopeSwitch, showSections } from "../sections.js";
+import { scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
+import { markToday } from "../daily.js";
 
 // How a game ended ("timeout"), in the app's language; chess.com's own word when there is no text for it.
 const endWord = (end) => (!end ? "" : has("review.ends." + end) ? t("review.ends." + end) : end);
@@ -50,9 +51,8 @@ export async function render(main, context, sub) {
     return;
   }
   const page = SUBS.includes(sub) ? sub : SUBS[0];
-  const tabs = el("nav", { class: "subnav", "aria-label": t("nav.review") }, ...SUBS.map((id) =>
-    el("button", { type: "button", "aria-current": id === page ? "page" : null, onclick: () => { open = null; ctx.go("review", id); } },
-      t("review.tabs." + id))));
+  const tabs = subnav(t("nav.review"), SUBS, ["games", "mistakes", "openings", "analysis"], page, (id) => t("review.tabs." + id),
+    (id) => { open = null; ctx.go("review", id); });
   const content = el("div");
   const right = el("div", "top-right");
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("review.kicker")), el("h1", null, t("review.titles." + page))), right),
@@ -183,6 +183,7 @@ function verdictOf(m) {
 
 async function drawGame(box) {
   if (!open.moves) open = await api.get("/api/game?id=" + open.id);
+  markToday("reviewed");  // Today's third step
   const g = open;
   at = Math.min(at || 0, g.moves.length);
   const boardBox = el("div", "game-board");

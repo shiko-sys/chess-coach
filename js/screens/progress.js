@@ -8,7 +8,7 @@ import { t } from "../i18n.js";
 import { notesOf } from "../coach.js";
 import { CALC_DEPTHS, CALC_DOWN, CALC_UP, Trainer, addDays, calcLevel, day, isLearned, monday } from "../puzzles.js";
 import * as PO from "../playout.js";
-import { loadCharts, scopeOf, scopeSwitch, showSections } from "../sections.js";
+import { loadCharts, scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
 import { drawWrapped } from "../wrapped.js";
 
 const SUBS = ["ratings", "trends", "compare", "coach", "puzzles", "wrapped"];
@@ -33,8 +33,7 @@ export async function render(main, context, sub) {
   const content = el("div");
   const vars = { year: (ctx.data.wrapped && ctx.data.wrapped.year) || new Date().getFullYear() };  // Wrapped's tab
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("progress.kicker")), el("h1", null, t("progress.titles." + page, vars))), right),
-    el("nav", { class: "subnav", "aria-label": t("nav.progress") }, ...SUBS.map((id) =>
-      el("button", { type: "button", "aria-current": id === page ? "page" : null, onclick: () => ctx.go("progress", id) }, t("progress.tabs." + id, vars)))),
+    subnav(t("nav.progress"), SUBS, ["ratings", "compare", "coach"], page, (id) => t("progress.tabs." + id, vars), (id) => ctx.go("progress", id)),
     content);
   ctx.redraw = () => { main.replaceChildren(); render(main, ctx, page); };
   if (page === "puzzles") return drawPuzzles(content);

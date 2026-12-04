@@ -13,6 +13,8 @@ let ctx = null;
 let box = null;
 let onShow = null;
 let color = "white";
+let showAll = false;
+const FIRST = 3;  // flagged moves shown before "show more"
 
 export function draw(container, context, show) {
   ctx = context;
@@ -44,7 +46,13 @@ function render() {
     const most = Object.entries(gone.moves || {}).sort((a, b) => b[1] - a[1])[0];
     out.push(el("p", "pz-note", t("rep.left", { games: n(gone.games), checked: n(gone.checked), days: gone.days, move: most ? most[0] : "?" })));
   }
-  out.push(flagged.length ? el("div", "rep-list", ...flagged.map(item)) : el("p", "empty", t("rep.none_flagged")));
+  // the first few flagged moves, the rest on a click (the user on 2026-12-04: "too much text")
+  const shown = showAll ? flagged : flagged.slice(0, FIRST);
+  out.push(flagged.length ? el("div", "rep-list", ...shown.map(item)) : el("p", "empty", t("rep.none_flagged")));
+  if (flagged.length > FIRST) {
+    out.push(el("button", { class: "btn small ghost", type: "button", onclick: () => { showAll = !showAll; render(); } },
+      showAll ? t("explorer.fewer") : t("explorer.more", { n: n(flagged.length - FIRST) })));
+  }
   out.push(el("details", "rep-all", el("summary", null, t("rep.all", { n: n(cards.length) })), table(cards)));
   box.replaceChildren(el("section", "card rep-card", ...out));
 }

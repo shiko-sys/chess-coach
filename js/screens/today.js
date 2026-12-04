@@ -6,6 +6,7 @@ import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, toast, toggle
 import { locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { focusOf, strengthOf, todaysPlan } from "../coach.js";
+import { didToday } from "../daily.js";
 import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel, calcParts, day, finishLine, numbered, payloadState,
   placement, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
 import { look } from "../look.js";
@@ -117,7 +118,39 @@ function renderOverview(main) {
     el("div", null, el("p", "kicker", `${now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })} · ${greeting()}`),
       el("h1", null, t("today.title"))),
     headerRight()));
-  main.append(el("div", "today", puzzlesCard(), focusCard(), planCard(), playoutCard(), habitCard()));
+  main.append(el("div", "today", stepsCard(), puzzlesCard(), focusCard(), planCard(), playoutCard(), habitCard()));
+}
+
+// "Where do I start?" (the user, 2026-12-04): today's few steps in order, the next one with the big button: the
+// trainer's puzzles, a game against the bot (laptop) and a look at a game in Review, ticked as they get done.
+function stepsCard() {
+  const plan = trainer.plan(), left = plan.due.length + plan.fresh.length, done = trainer.doneToday(), did = didToday();
+  const steps = [
+    { key: "puzzles", done: trainer.items.length > 0 && left === 0, go: () => ctx.go("today", "puzzles"),
+      sub: left ? t("today.steps.puzzles_left", { n: n(left) }) : t("today.steps.puzzles_done", { n: n(done) }) },
+    api.PHONE ? null : { key: "play", done: Boolean(did.played), go: () => ctx.go("play"), sub: t("today.steps.play_sub") },
+    { key: "review", done: Boolean(did.reviewed), go: () => ctx.go("review", api.PHONE ? "mistakes" : "games"), sub: t("today.steps.review_sub") },
+  ].filter(Boolean);
+  const next = steps.find((s) => !s.done), days = streak();
+  const card = el("article", "card steps" + (next ? "" : " all-done"));
+  card.append(el("div", "steps-head",
+    el("div", null, el("h2", null, next ? t("today.steps.title", { n: steps.length }) : t("today.steps.all_done")),
+      el("p", "sub", next ? t("today.steps.sub") : t("today.steps.all_done_sub"))),
+    days > 1 ? el("span", "streak", t("today.steps.streak", { n: days })) : null));
+  card.append(el("ol", "step-list", ...steps.map((s, i) => el("li", "step" + (s.done ? " done" : "") + (s === next ? " next" : ""),
+    el("span", "step-num", s.done ? "✓" : String(i + 1)),
+    el("div", "step-text", el("b", null, t("today.steps." + s.key)), el("span", null, s.sub)),
+    el("button", { class: "btn" + (s === next ? " primary" : ""), type: "button", onclick: s.go },
+      s === next ? t("today.steps.start") : s.done ? t("today.steps.again") : t("today.steps.go"))))));
+  return card;
+}
+
+// Days in a row with puzzles answered, up to today (or up to yesterday while today's aren't started).
+function streak() {
+  const days = new Set((trainer.state.log || []).map((e) => e.d));
+  let i = days.has(day()) ? 0 : -1, count = 0;
+  while (days.has(day(i))) { count += 1; i -= 1; }
+  return count;
 }
 
 // Trainer step 13: a habit question missed in Play's pop quiz comes back here when its FSRS card is due

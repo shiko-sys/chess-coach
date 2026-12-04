@@ -11,6 +11,26 @@ let chartsReady = null;
 let made = null;
 let madeFor = null;
 
+// The tabs of Review and Progress: the main ones, the rest behind "More" ("too many tabs", the user on 2026-12-04).
+// The page you are on always shows; "More" opens the others in the same row.
+export function subnav(label, ids, main, page, textOf, go) {
+  const tab = (id) => el("button", { type: "button", "aria-current": id === page ? "page" : null, onclick: () => go(id) }, textOf(id));
+  const nav = el("nav", { class: "subnav", "aria-label": label }, ...ids.filter((id) => main.includes(id) || id === page).map(tab));
+  const rest = ids.filter((id) => !main.includes(id) && id !== page).map(tab);
+  if (rest.length) {
+    rest.forEach((b) => { b.hidden = true; });
+    const more = el("button", { type: "button", class: "subnav-more", "aria-expanded": "false" }, t("app.more_tabs", { n: rest.length }));
+    more.addEventListener("click", () => {
+      const show = rest[0].hidden;
+      rest.forEach((b) => { b.hidden = !show; });
+      more.setAttribute("aria-expanded", String(show));
+      more.textContent = show ? t("app.fewer_tabs") : t("app.more_tabs", { n: rest.length });
+    });
+    nav.append(...rest, more);
+  }
+  return nav;
+}
+
 // Chart.js (vendor/chart.umd.min.js, MIT) is loaded the first time a section needs it.
 export function loadCharts() {
   if (window.Chart) return Promise.resolve();
@@ -53,6 +73,9 @@ function hooks(ctx) {
       ctx.afterRender = () => {
         const target = document.querySelector(`[data-facts~="${CSS.escape(id)}"]`) || document.getElementById(`sec-${fact.section}`);
         if (!target) return;
+        for (let part = target.closest(".folded"); part; part = part.parentElement.closest(".folded")) part.classList.remove("folded");
+        const item = target.closest(".coach-item");
+        if (item) item.classList.add("open");
         target.scrollIntoView({ behavior: "smooth", block: target.tagName === "SECTION" ? "start" : "center" });
         target.classList.remove("flash");
         void target.offsetWidth;
@@ -99,7 +122,67 @@ export async function showSections(box, ctx, keys, renders) {
   for (const name of renders) R[name](S);
   R.fitTallLabels();
   addHelp(box);
+  fold(box);
 }
+
+// Long pages fold (the user on 2026-12-04: "too much text"). On a page of several sections, the ones after the first
+// show just their title and one line until the title is clicked. The coach's notes (one long section) fold by their
+// parts instead: the summary, the weaknesses and the strengths stay open, each weakness or strength cut to its first
+// lines until clicked. What you open or close stays so (this browser).
+const FOLD_KEY = "chess-coach-folds";
+
+function foldState() {
+  try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"); } catch (e) { return {}; }
+}
+
+function foldKey(head) {
+  return location.hash.split("?")[0] + "|" + (head.firstChild ? head.firstChild.textContent : head.textContent).trim().slice(0, 60);
+}
+
+function setFold(part, folded) {
+  part.classList.toggle("folded", folded);
+  const state = foldState();
+  state[foldKey(part.firstElementChild)] = folded;
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(state)); } catch (e) { /* it just won't be remembered */ }
+}
+
+function fold(box) {
+  const state = foldState();
+  const cards = [...box.children].filter((c) => c.classList.contains("card") && c.firstElementChild && c.firstElementChild.tagName === "H2");
+  if (cards.length > 1 && box.innerText.length > 3000) {  // (a short page, like Progress > Ratings, stays as it is)
+    cards.forEach((card, i) => {
+      card.classList.add("folding");
+      const saved = state[foldKey(card.firstElementChild)];
+      card.classList.toggle("folded", saved === undefined ? i > 0 : saved);
+    });
+  }
+  const notes = box.querySelector("#coach-body");
+  if (!notes) return;
+  let group = null, first = true;
+  for (const child of [...notes.children]) {  // an h3 and what follows it, up to the next h3, become one part
+    if (child.tagName === "H3") {
+      group = el("div", "fold-group");
+      child.before(group);
+      group.append(child);
+      continue;
+    }
+    if (group) group.append(child);
+  }
+  for (const part of notes.querySelectorAll(":scope > .fold-group")) {
+    const saved = state[foldKey(part.firstElementChild)];
+    part.classList.toggle("folded", saved === undefined ? !(first || part.querySelector(".coach-items")) : saved);
+    first = false;
+  }
+  notes.querySelectorAll(".coach-item .claim").forEach((claim) => claim.classList.add("clamp"));
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("button, a, input, select, summary, .chips")) return;
+  const head = event.target.closest(".report .card.folding > h2, .fold-group > h3");
+  if (head) { setFold(head.parentElement, !head.parentElement.classList.contains("folded")); return; }
+  const item = event.target.closest(".coach-item");
+  if (item && item.querySelector(".claim.clamp")) item.classList.toggle("open");
+});
 
 // The frames' fixed words (titles, "Show as table", ...) in the app's language.
 function translateStatic(box) {
