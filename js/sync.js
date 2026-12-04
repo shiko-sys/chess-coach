@@ -41,6 +41,25 @@ export async function unpack(text) {
   return payload;
 }
 
+// The codes' texts for a packed message, each "CC1|<message id>|<k>|<n>|<part k of n>" (tests/js/test_sync.js).
+export function codeTexts(text, id = Math.random().toString(36).slice(2, 6)) {
+  const parts = [];
+  for (let i = 0; i < text.length; i += PART) parts.push(text.slice(i, i + PART));
+  return parts.map((part, k) => `CC1|${id}|${k + 1}|${parts.length}|${part}`);
+}
+
+// One code read on the laptop: its part joins `got` ({id, parts, n}; a new message id starts again). false when it isn't
+// one of these codes, else the whole message's text once every part is there, else null.
+export function joinCode(got, data) {
+  const m = /^CC1\|(\w+)\|(\d+)\|(\d+)\|(.*)$/s.exec(data || "");
+  if (!m) return false;
+  const [, id, k, n, part] = m;
+  if (id !== got.id || !got.parts) Object.assign(got, { id, parts: new Map() });
+  got.parts.set(Number(k), part);
+  got.n = Number(n);
+  return got.parts.size === got.n ? [...got.parts.keys()].sort((a, b) => a - b).map((key) => got.parts.get(key)).join("") : null;
+}
+
 function modal(title, ...content) {
   const back = el("div", "modal-back");
   const close = () => { back.remove(); document.removeEventListener("keydown", onKey); back.dispatchEvent(new Event("closed")); };
@@ -56,18 +75,16 @@ function modal(title, ...content) {
 
 // ---------------------------------------------------------------- on the phone: show the codes
 export async function showCodes(payload) {
-  if (!payload.p.length && !payload.l.length && !payload.s && !payload.a) {  // s: the sprint's runs (24), a: After the opening (17)
+  if (!payload.p.length && !payload.l.length && !payload.s && !payload.a && !payload.d) {  // s: the sprint (24), a: After the opening (17), d: older days (28)
     toast(t("psync.nothing"));
     return;
   }
   const text = await pack(payload);
   await script("lib/qrcode-generator.js");
-  const id = Math.random().toString(36).slice(2, 6);
-  const parts = [];
-  for (let i = 0; i < text.length; i += PART) parts.push(text.slice(i, i + PART));
-  const svgs = parts.map((part, k) => {
+  const codes = codeTexts(text);
+  const svgs = codes.map((code) => {
     const qr = globalThis.qrcode(0, "L");
-    qr.addData(`CC1|${id}|${k + 1}|${parts.length}|${part}`, "Byte");
+    qr.addData(code, "Byte");
     qr.make();
     return qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
   });
@@ -82,11 +99,11 @@ export async function showCodes(payload) {
   let k = 0;
   const show = () => {
     box.innerHTML = svgs[k];
-    count.textContent = parts.length > 1 ? t("psync.code_of", { k: k + 1, n: parts.length }) : "";
+    count.textContent = codes.length > 1 ? t("psync.code_of", { k: k + 1, n: codes.length }) : "";
     k = (k + 1) % svgs.length;
   };
   show();
-  const timer = parts.length > 1 ? setInterval(show, SHOW_MS) : null;
+  const timer = codes.length > 1 ? setInterval(show, SHOW_MS) : null;
   back.addEventListener("closed", () => clearInterval(timer));
 }
 
@@ -100,8 +117,7 @@ export function readCodes(onMessage) {
   const { back, close } = modal(t("psync.get_title"), el("p", null, t("psync.get_hint")), video, status,
     el("p", "fine", t("psync.or_paste")), paste, el("div", "pz-actions", add));
   let stream = null, timer = null, done = false;
-  const parts = new Map();
-  let current = null;
+  const got = {};  // the parts of the message being read (joinCode)
   const finish = async (payload) => {
     if (done) return;
     done = true;
@@ -144,16 +160,13 @@ export function readCodes(onMessage) {
         g.drawImage(video, 0, 0, canvas.width, canvas.height);
         const image = g.getImageData(0, 0, canvas.width, canvas.height);
         const code = globalThis.jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" });
-        const m = code && /^CC1\|(\w+)\|(\d+)\|(\d+)\|(.*)$/s.exec(code.data);
-        if (m) {
-          const [, id, k, n, part] = m;
-          if (id !== current) { current = id; parts.clear(); }
-          parts.set(Number(k), part);
-          status.textContent = t("psync.read_of", { k: parts.size, n: Number(n) });
-          if (parts.size === Number(n)) {
+        const whole = code ? joinCode(got, code.data) : false;
+        if (whole !== false) {
+          status.textContent = t("psync.read_of", { k: got.parts.size, n: got.n });
+          if (whole) {
             try {
-              await finish(await unpack([...parts.keys()].sort((a, b) => a - b).map((key) => parts.get(key)).join("")));
-            } catch (e) { parts.clear(); status.textContent = t("psync.bad"); }
+              await finish(await unpack(whole));
+            } catch (e) { got.parts.clear(); status.textContent = t("psync.bad"); }
           }
         }
       }

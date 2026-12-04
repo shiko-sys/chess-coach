@@ -254,6 +254,10 @@ function prune(state) {
   }
   state.past = { ...(state.past || {}) };
   for (const [d, g] of Object.entries(gone)) state.past[d] = maxDay(state.past[d], g);
+  // trainer step 28: the Lichess answers leaving the log stay in the puzzle rating's base (state.base, the rating after
+  // them; t = the newest of them), because a sync works the rating out again from the log
+  const leaving = (state.log || []).filter((e) => e.d < oldest && e.pr && !(state.base && e.t <= state.base.t));
+  if (leaving.length) state.base = { ...ratingFromLog(leaving, state.base), t: Math.max(...leaving.map((e) => e.t)) };
   state.log = (state.log || []).filter((e) => e.d >= oldest);
   state.ao = (state.ao || []).filter(([t]) => dayOf(new Date(t)) >= oldest);
 }
@@ -556,16 +560,20 @@ export class Trainer {
 const reviewed = (entry) => new Date((entry && entry.c && entry.c.last_review) || 0).getTime();
 const answerKey = (e) => `${e.id}|${e.t}`;
 
-// The puzzle rating from the log: every Lichess puzzle in the order it was answered.
-export function ratingFromLog(log) {
-  let rating = null;
+// The puzzle rating from the log: every Lichess puzzle in the order it was answered, after `base` (the rating of the
+// answers that already left the log: prune) when there is one.
+export function ratingFromLog(log, base = null) {
+  let rating = base ? { r: base.r, rd: base.rd, vol: base.vol, n: base.n || 0 } : null;
   for (const e of [...(log || [])].sort((a, b) => a.t - b.t)) {
-    if (!e.pr) continue;
+    if (!e.pr || (base && e.t <= base.t)) continue;
     const old = rating || START_RATING;
     rating = { ...glicko(old, { r: e.pr, rd: e.prd || 80 }, e.r ? 1 : 0), n: (old.n || 0) + 1 };
   }
   return rating;
 }
+
+// Of two devices' bases, the one that has seen more answers (the newer, then the longer).
+const laterBase = (a, b) => (!a ? b || null : !b ? a : b.t > a.t || (b.t === a.t && (b.n || 0) > (a.n || 0)) ? b : a);
 
 // `remote` joins `local`: per puzzle the card with the newest review wins, the answers of both logs are kept once, the
 // Lichess puzzles tried on either side are kept, and the rating is recomputed from the joined log.
@@ -581,7 +589,9 @@ export function mergeProgress(local, remote) {
   const added = ((remote && remote.log) || []).filter((e) => !known.has(answerKey(e)));
   state.log = [...(local.log || []), ...added].sort((a, b) => a.t - b.t);
   state.keep = { ...((remote && remote.keep) || {}), ...(local.keep || {}) };
-  if (added.some((e) => e.pr)) state.rating = ratingFromLog(state.log);
+  const base = laterBase(local.base, remote && remote.base);  // trainer step 28
+  if (base) state.base = base;
+  if (added.some((e) => e.pr) || (base && base !== local.base)) state.rating = ratingFromLog(state.log, base);
   const runs = ((local.sprint && local.sprint.runs) || []).length;
   state.sprint = mergeSprint(local.sprint, remote && remote.sprint);  // extras step 24: the sprint's bests and runs
   const aoKey = (a) => a[0] + "|" + a[1], haveAo = new Set((local.ao || []).map(aoKey));  // extras step 17
@@ -596,13 +606,16 @@ export function mergeProgress(local, remote) {
 // short arrays, and the answers in its log the laptop doesn't have. Lichess puzzles go as ids: the laptop has them all.
 const minutes = (d) => (d ? Math.round(new Date(d).getTime() / 60000) : 0);
 const four = (x) => Math.round((x || 0) * 10000) / 10000;
+const reviewedAt = (entry) => (entry && entry.c && entry.c.last_review) || 0;
 
 export function syncPayload(state, laptop) {
   const theirs = (laptop && laptop.p) || {};
   const known = new Set(((laptop && laptop.log) || []).map(answerKey));
   const p = [];
   for (const [id, e] of Object.entries(state.p || {})) {
-    if (!e.c || (theirs[id] && reviewed(theirs[id]) >= reviewed(e))) continue;
+    // to the minute, as the message carries the times: the laptop's copy of a card the phone sent says 19:30:00 for
+    // the phone's 19:30:20, and must not make the phone send it again every time (trainer step 28's tests)
+    if (!e.c || (theirs[id] && minutes(reviewedAt(theirs[id])) >= minutes(reviewedAt(e)))) continue;
     const c = e.c;
     p.push([id, minutes(c.due), four(c.stability), four(c.difficulty), c.elapsed_days || 0, c.scheduled_days || 0,
       c.learning_steps || 0, c.reps || 0, c.lapses || 0, c.state || 0, minutes(c.last_review), e.first || 0, e.tries || 1]);
@@ -615,6 +628,11 @@ export function syncPayload(state, laptop) {
   const sentAo = new Set(((laptop && laptop.ao) || []).map((a) => a[0] + "|" + a[1]));  // extras step 17
   const ao = (state.ao || []).filter((a) => !sentAo.has(a[0] + "|" + a[1]));
   if (ao.length) out.a = ao;
+  // trainer step 28: the days older than the log where the phone counted more than the laptop has (answers the phone
+  // kept past 182 days without sending them), so both devices count the same XP
+  const theirPast = (laptop && laptop.past) || {};
+  const past = Object.entries(state.past || {}).filter(([d, g]) => (g || []).some((x, i) => (x || 0) > ((theirPast[d] || [])[i] || 0)));
+  if (past.length) out.d = Object.fromEntries(past);
   return out;
 }
 
@@ -626,7 +644,7 @@ export function payloadState(payload) {  // the phone's message back in the shap
   }
   const log = (payload.l || []).map(([id, t, r, f, g, pr, prd]) => ({ id, t, d: dayOf(new Date(t)), r, f, g, ...(pr ? { pr, prd } : {}) }));
   const sprint = payload.s ? { best: payload.s.b || {}, runs: payload.s.r || [] } : null;  // extras step 24
-  return { p, log, sprint, ao: payload.a || [] };  // ao: After the opening's answers (extras step 17)
+  return { p, log, sprint, ao: payload.a || [], past: payload.d || {} };  // ao: After the opening's answers (17), past (28)
 }
 
 // The old progress (version 1: repeats after 1, 3 and 7 days) as FSRS cards. Each puzzle's answers in the log are
