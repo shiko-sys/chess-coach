@@ -26,3 +26,22 @@ export function whyText(f, labels, { drop = "review.why.drop", best = true } = {
   if (f.type && f.type !== "other" && labels[f.type]) out.push(t("review.why.type", { label: T(labels[f.type]) }));
   return out;
 }
+
+// What he threatens (Play's "What does he threaten?", Today's "What does he want?"), in the same words: the facts come
+// from motifs.py (line_facts of his best line as if it were his turn); answer = { facts, san } or { check } or { none }.
+export function threatText(answer) {
+  if (answer.check) return [t("play.coach.t_check")];
+  if (answer.none || !answer.facts) return [t("play.coach.t_none", { move: "–" })];
+  const f = answer.facts, targets = f.targets || [];
+  const piece = (name) => t("review.why.pieces." + name);
+  const on = (target) => (target ? t("review.why.on", { piece: piece(target[1]), square: target[0] }) : "");
+  const reply = f.reply || answer.san;
+  const out = [];
+  if (f.motif === "mate" || f.motif === "back_rank" || f.mate) out.push(t("play.coach.t_mate", { line: f.line }));
+  else if (f.motif === "hanging" && targets[0]) out.push(t("play.coach.t_hanging", { reply, piece: piece(targets[0][1]), square: targets[0][0] }));
+  else if (f.motif === "fork") out.push(t("play.coach.t_fork", { reply, a: on(targets[0]), b: on(targets[1]) }));
+  else if (f.motif) out.push(t("play.coach.t_tactic", { line: f.line }));
+  else return [t("play.coach.t_none", { move: answer.san })];
+  if (f.motif !== "mate" && f.motif !== "back_rank" && !f.mate && f.gain >= 1) out.push(t("play.coach.t_gain", { n: f.gain }));
+  return out;
+}

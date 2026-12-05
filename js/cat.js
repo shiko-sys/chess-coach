@@ -2,7 +2,7 @@
 // grows with XP, and XP is never stored: it is counted again from the logs every time, so whatever the sync carries,
 // both devices show the same cat. Today's puzzles, the puzzle sprint and After the opening's quiz are in the puzzle
 // progress both devices share (puzzles.js); the trainers only the laptop has (play-outs, the pop quiz, the Maia
-// ladder, guess the move, endgames, the coach in Play, scouting) come from chess_coach/xp.py: GET /api/xp in the app,
+// ladder, guess the move, endgames, the coach in Play, scouting, thinking deep) come from chess_coach/xp.py: GET /api/xp in the app,
 // data.json's "xp" on the phone. It looks sleepy after SLEEPY_DAYS days without training, celebrates a streak of
 // PARTY_STREAK+ days, and reacts a little in Play and the puzzles: happy on a good find, shocked on a blunder.
 // Settings > Look turns it off.
@@ -24,12 +24,13 @@ export const XP = {
   endgame_try: 5, endgame_done: 20,      // Play > Endgames
   coach_game: 10,                        // a game of 10+ moves with the coach next to me
   scout: 10,                             // a player scouted (Review > Get ready)
+  deep_try: 5, deep_solved: 15,          // Think deep (trainer step 29): every try, and a bonus when solved
 };
 export const STAGES = [0, 150, 500, 1500, 4000, 10000];  // the XP where each of the cat's 6 stages starts
 export const SLEEPY_DAYS = 3;   // days without any training: the cat dozes off
 export const PARTY_STREAK = 3;  // days in a row (today included): the cat celebrates
 const GOOD_FIND = 15;           // Play: his move gave me this many points of winning chances, and my move kept them
-const SOURCES = ["puzzles", "sprint", "opening", "playout", "quiz", "ladder", "guess", "endgame", "coach", "scout"];
+const SOURCES = ["puzzles", "sprint", "opening", "playout", "quiz", "ladder", "guess", "endgame", "coach", "scout", "deep"];
 const KEY = "chess-coach-cat";  // this device's last stage seen, for "your cat grew"
 
 const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);

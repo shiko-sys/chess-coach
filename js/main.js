@@ -114,7 +114,9 @@ async function route() {
     main.replaceChildren();
     window.scrollTo(0, 0);
     enter(main);
+    (await import("./screens/session.js")).runBar(ctx, main, screen, sub);  // trainer step 31: before a slow screen
     await module.render(main, ctx, sub);
+    if (ticket === routing) import("./proof.js").then((P) => P.mount(ctx, main, screen, sub)).catch(() => {});  // step 31
     if (ctx.afterRender) { const after = ctx.afterRender; ctx.afterRender = null; requestAnimationFrame(after); }
   } catch (error) {
     console.error(error);

@@ -588,7 +588,7 @@
     ],
     "skill_calculation": [
       "Calculation",
-      "From the calculation trainer in Today's puzzles: each of its 3 levels (2, 4 or 6 half-moves written before your move) is a third of the scale, filled by the share of first tries you got right at your level in the last 90 days."
+      "The average of what you have of three: the calculation trainer in Today's puzzles (each of its 3 levels, 2, 4 or 6 half-moves written before your move, is a third of the scale, filled by the share of first tries right at your level), Think deep's long calculation (your average sound half-moves in new positions; 20, the top of the aim, = 100), and \"What does he want?\" (the share of new positions where you found his threat). All over the last 90 days."
     ],
     "skill_endgames": [
       "Endgames",
@@ -637,6 +637,110 @@
     "chess_days": [
       "Your chess days",
       "One square per day for the last 53 weeks: the darker, the more you played that day. It counts your chess.com games (from the last update) and your puzzles (Today's and the sprint's, from the laptop and the phone). The shades split your days with chess into four equal groups, as GitHub does. A run is days in a row with any chess; today joins it once you play."
+    ],
+    "threat_pz": [
+      "What does he want?",
+      "Before you look for your own move, find his: the move he would play if it were his turn now (his threat, or his plan). Stockfish played the same position with him to move, and a move about as good as his best counts. Then your move: in these positions only one move holds (every other one costs 15+ points of winning chances). Both are judged, and the puzzle counts as right when both are. The positions come from your games, where his last move made a threat worth 10+ points."
+    ],
+    "deep_line": [
+      "Long calculation",
+      "A critical position from your games: one move holds, and Stockfish's best line is long and forcing (checks and captures). The pieces stay where they are: you play the line in your head, your moves and his answers, by squares (tap where a piece stands, then where it goes). Then Stockfish checks every half-move: it is sound when it costs its side less than {sound} points of winning chances. His answers count too: a line where he helps you isn't calculation."
+    ],
+    "deep_depth": [
+      "Sound half-moves",
+      "How far your line stays right: the half-moves from the start until the first one that costs its side {sound}+ points of winning chances (a half-move = one side's move, so 2 half-moves = 1 move). You used to calculate 8-10 moves ahead: that's 16-20 half-moves. Solved = at least the forcing part of Stockfish's line; the positions you don't solve come back on the same schedule as the puzzles."
+    ],
+    "thinking": [
+      "Thinking time",
+      "The time you took on each move (from the clocks) in your real games: the middle value (median) on critical moves, where one move holds (every other move costs {critical}+ points of winning chances), and on easy ones, where several moves are about as good (the second-best costs {easy} or less). Only open positions ({low}-{high}% winning chances) after move {opening}, with {tt}+ seconds on your clock, and no take-backs. 1× = critical moves as fast as easy ones: playing by feel. Strong players slow down where it matters."
+    ],
+    "plans_struct": [
+      "Structure",
+      "The pawns on the c, d and e files (yours and his) after move 10 of your game: the center, which decides most plans. Positions with the same center pawns count as one structure, whatever the other pawns and pieces. Shown: your 3 openings played most with each color, and in each up to 3 structures you reach in 10+ games where 2200+ players have 30+ games and a plan."
+    ],
+    "plans_elite": [
+      "2200+ games",
+      "Games of the Lichess Elite Database (both players 2200+, not bullet) in the same opening (the ECO codes of your games there) that reached these center pawns between moves 8 and 15. Their plans are counted from there."
+    ],
+    "plans_share": [
+      "2200+ players",
+      "How many of those games played this plan in the next 15 moves (the number of games in brackets). A pawn break = a pawn move (not a capture) after which the pawn attacks an enemy pawn. A piece route = a piece's first two or three quiet moves from where it stood (a capture ends it)."
+    ],
+    "plans_move": [
+      "Usual move",
+      "The move when they played it: the median (half of them sooner, half later). For a route, when it started."
+    ],
+    "plans_sf": [
+      "Stockfish",
+      "Stockfish checked {n} positions where 2200+ players played it: the points of winning chances it cost the side that played it, on average (0 when it was Stockfish's own choice). Holds = {margin} points or less."
+    ],
+    "plans_you": [
+      "You",
+      "How often you played this plan in your own games with these pawns (in the 15 moves after move 10). Green: about as often as 2200+ players (80% of their share or more); orange: less than half as often."
+    ],
+    "plans_opp": [
+      "Your opponents",
+      "How often your opponents played this plan in your games with these pawns (in the 15 moves after move 10)."
+    ],
+    "plans_score": [
+      "Score",
+      "Points per game with your color in this structure (a win 1, a draw ½): yours against your opponents, and the 2200+ players' against each other. A strength when yours is the same or higher."
+    ],
+    "plans_quiz": [
+      "What's the plan here?",
+      "Positions of your own games with this structure, you to move. Right = one of your side's plans above, legal there, that costs under {cost} points of winning chances and is within {margin} points of the best plan move there (Stockfish). Positions never answered come first, then the missed ones. A position's first answer of the day gives the cat XP."
+    ],
+    "plans_models": [
+      "Model games",
+      "2200+ games from this structure that your color won on the board (25-60 moves): the ones that played most of your plans first. They start where the structure appeared; the plan's moves are green."
+    ],
+    "skill_cal": [
+      "My skills next to other players",
+      "Each game skill is a rate of mistakes (or lost chances) in your games of the last 90 days, next to the same rate of players on Lichess at your level and at your target (Me vs others, the same rules). 50 = as good as players at your level, 75 = as good as players at your target. It's a log scale: halving your mistakes moves you as far as the gap between them. Where players at your target aren't at least {step}% better, {step}% better counts as the next 25 points, so their mark sits below 75. ± is how far the score could be off (9 times in 10) with this many games."
+    ],
+    "skill_cost": [
+      "What each skill costs you",
+      "Every move of yours that Stockfish judged an inaccuracy or worse gave away some winning chances. Added up per 100 games of the last {days} days, that's what a skill costs you. Each move counts once: in time trouble for Time, when you were clearly winning for Converting, clearly losing for Defending, else for its phase (opening, middlegame, endgame). A game lost on time adds the chances you still had. 100 points = one whole game."
+    ],
+    "skill_puzzles": [
+      "Puzzles and training",
+      "Tactics in puzzles: your puzzle rating as the share of our Lichess puzzles you'd solve. Calculation: the calculation trainer's level, how far your long lines stay sound in Think deep, and how often you find his threat. They show how you train, not how you play, so they aren't put next to other players."
+    ],
+    "skillc_openings": [
+      "Openings",
+      "Big mistakes per 100 of your open moves in the opening (open = the game still undecided: 20-80% winning chances before the move), next to players at your level and at your target."
+    ],
+    "skillc_tactics": [
+      "Tactics",
+      "Big mistakes per 100 of your open moves in the middlegame, next to players at your level and at your target. Most of them are tactics: a piece left hanging, a fork allowed."
+    ],
+    "skillc_endgames": [
+      "Endgames",
+      "Big mistakes per 100 of your open moves in the endgame, next to players at your level and at your target (the tablebase result is under \"why?\")."
+    ],
+    "skillc_converting": [
+      "Converting",
+      "Of your games where you were clearly winning ({winning}% winning chances or more before one of your moves), the share you didn't win, next to players at your level and at your target."
+    ],
+    "skillc_defending": [
+      "Defending",
+      "Of your games where you were clearly losing ({winning}% winning chances or more for him), the share you lost, next to players at your level and at your target. A lost position has little left to lose, so it rarely costs many points."
+    ],
+    "skillc_time": [
+      "Time",
+      "Your open moves started with under {tt} seconds on your clock, per 100, next to players at your level and at your target."
+    ],
+    "session": [
+      "Today's {n} minutes",
+      "One session instead of many screens. First what is due (the puzzles' repeats, about half a minute each; Think deep's lines to try again), then the trainers of the skills that cost you most in your own games (My skills), 3 at most, the {n} minutes split by what each costs you. A trainer whose mistakes didn't fall in your games after a fair trial gets half the time. Each part has its time; \"Next part\" moves on early when a part has nothing left."
+    ],
+    "proof": [
+      "Is it working?",
+      "Each trainer works on one kind of mistake. From the day you first used it, that mistake in your real games is compared with the {weeks} weeks before, time class by time class (so playing more blitz than bullet doesn't fool it): what your old rate would expect in your new games, against what happened. Fell or rose = a clear change (by chance less than 1 time in 20). A fair trial takes {min} weeks and at least {need} mistakes expected; before that it's too early to tell."
+    ],
+    "game_plan": [
+      "The weekly game plan",
+      "A little pressure each week. Longer games: this week's goal is {goal} games of 10 minutes or more, 1.25 times your average of the last {weeks} weeks ({avg}), at least {min} and at most {max}. Every loss: opened in Review > My games by the day after you played it. Stop rules: each one is checked on your games of the last {days} days the way the tilt check did (your big mistakes per 100 open moves in the games it would have stopped, against your other games of the same time class), and shown only when the effect is clear (z {z} or more)."
     ]
   },
   "today": {
@@ -685,7 +789,10 @@
       "review_sub": "Your newest game, move by move: where did it turn?",
       "start": "Start",
       "go": "Open",
-      "again": "Again"
+      "again": "Again",
+      "deep": "Think deep",
+      "deep_sub": "One long line from your games, played in your head",
+      "deep_due": "{n} to try again, then a new one"
     },
     "plan": "Today's plan",
     "plan_sub": "From your coach's weekly plan · {day}",
@@ -782,6 +889,11 @@
     "quiz": {
       "label": "Pop quiz",
       "prompt": "In Play the bot made this mistake and the pop quiz caught you out: find the move that punishes it."
+    },
+    "threat": {
+      "label": "What does he want?",
+      "prompt": "What does he want? Show his move: move one of his pieces, as if it were his turn.",
+      "prompt_move": "Now your move: what holds?"
     }
   },
   "puzzles": {
@@ -881,7 +993,17 @@
     "calc_replay": "Step through the line below from the board you saw.",
     "meta_quiz": "Pop quiz · {date} · vs {bot}",
     "story_quiz": "This is right after {move}, the bot's mistake from your pop quiz in Play.",
-    "hard_one": "A hard one: {n} above your puzzle rating."
+    "hard_one": "A hard one: {n} above your puzzle rating.",
+    "threat_turn": "{color} to move, as if it were his turn",
+    "threat_right": "Right: he wants {move}.",
+    "threat_wrong": "He wants {move}, not {mine}.",
+    "threat_half": "Half right: your move, not his threat",
+    "threat_stop": "{move} doesn't hold: {right} does.",
+    "threat_stop_shown": "{right} holds here.",
+    "threat_title": "His threat:",
+    "threat_was": "he wanted {move}.",
+    "threat_game": "In the game you played {move}.",
+    "threat_found": "{move}: you found it."
   },
   "play": {
     "kicker": "Play",
@@ -1095,7 +1217,8 @@
       "after": "After the opening",
       "analysis": "Analysis board",
       "guess": "Play like the strong players",
-      "scout": "Get ready for an opponent"
+      "scout": "Get ready for an opponent",
+      "plans": "Plans, not only moves"
     },
     "tabs": {
       "games": "My games",
@@ -1106,7 +1229,8 @@
       "after": "After the opening",
       "analysis": "Analysis board",
       "guess": "Guess the move",
-      "scout": "Get ready"
+      "scout": "Get ready",
+      "plans": "Plans"
     },
     "scope": "Time control",
     "all_results": "All results",
@@ -1822,14 +1946,18 @@
       "time": "In {p}% of your games you never had to move with under 10 seconds while the game was still open ({k} of {n}).",
       "calculation": "Calculation trainer: level {level} of {max} ({n} half-moves written before your move).",
       "calculation_none": "Not started yet: calculation puzzles come in Today's puzzles.",
-      "few": "Not enough games yet ({n}; a score needs {min})."
+      "few": "Not enough games yet ({n}; a score needs {min}).",
+      "calc_depth": "Long calculation: {n} sound half-moves on average ({moves} moves); the aim is {low}-{high} moves."
     },
     "more": {
       "calculation": "{right} of {tries} right on the first try at {n} half-moves in the last {days} days.",
       "puzzles": "Puzzle rating {r}: you'd solve about {p}% of our {count} Lichess puzzles.",
       "no_rating": "No puzzle rating yet: it comes from the Lichess puzzles in Today's puzzles.",
       "repertoire": "Your repertoire: {flagged} moves to fix; you left it in {left} of your last {checked} games ({days} days).",
-      "compare": "{metric} ({tc}): you {me}, your level {level}, the target {target}{unit}."
+      "compare": "{metric} ({tc}): you {me}, your level {level}, the target {target}{unit}.",
+      "calc_depth": "Long calculation: {n} sound half-moves on average in {tries} new positions in the last {days} days (the aim: {low}-{high}).",
+      "threat": "What does he want?: his threat found in {found} of {tries} new positions in the last {days} days.",
+      "calc_months": "Depth by month (half-moves): {list}"
     },
     "show_more": "more",
     "show_less": "less",
@@ -1841,10 +1969,86 @@
       "endgames": "Endgames",
       "finish": "Finish the job",
       "save": "Save the game",
-      "sprint": "Puzzle sprint"
+      "sprint": "Puzzle sprint",
+      "deep": "Think deep"
     },
     "none_title": "Your skills come with the next update",
-    "none": "Update now (or wait for tonight's update) and this page fills in: one score per skill from your games and puzzles."
+    "none": "Update now (or wait for tonight's update) and this page fills in: one score per skill from your games and puzzles.",
+    "think": {
+      "title": "Thinking time in your games",
+      "sub": "Critical moves (one move holds) against easy ones (several good moves), last {days} days",
+      "few": "Not enough moves yet (at least {n} of each kind).",
+      "head": "{tc}: critical moves take {r}× the time of easy ones: {word}",
+      "best": "Most thought: {tc} ({r}×)",
+      "words": {
+        "feel": "playing by feel",
+        "some": "a little more thought",
+        "real": "real thinking"
+      },
+      "line": "Critical moves: {crit} s ({n} moves) · easy ones: {easy} s ({m} moves), the middle value",
+      "pending": "{n} positions still wait for Stockfish: the next updates check them (deep_data.bat does them all at once).",
+      "fast": "Easy moves fast ({easy} s in {tc}): that time is there for the critical ones."
+    },
+    "cal": {
+      "intro": "Scored against players on Lichess in {tc}: 50 = players at your level (about {level}), 75 = players at your target (about {target}). The list is ranked by what each skill costs you in your own games.",
+      "radar_sub": "{tc}, last {days} days, next to players on Lichess",
+      "legend_you": "You",
+      "legend_level": "Your level (about {r}) = 50",
+      "legend_target": "Your target (about {r})",
+      "list_title": "What costs you most",
+      "list_sub": "Points of winning chances your moves gave away, per 100 games ({n} games, last {days} days)",
+      "cost": "costs you {n} points per 100 games",
+      "cost_none": "costs you nothing here",
+      "why_open": "why?",
+      "few": "Not enough yet: a score needs {min}.",
+      "uncal": "Run me_vs_others.bat once and these scores are measured against players at your level and at your target.",
+      "puzzles_title": "In puzzles and training",
+      "puzzles_sub": "Not compared with other players: nobody else's puzzle data",
+      "tactics_puzzles": "Tactics in puzzles",
+      "words": {
+        "sure": "sure",
+        "fair": "fairly sure",
+        "rough": "a rough guess"
+      },
+      "words_line": {
+        "fair": "(fairly sure: {n})",
+        "rough": "(a rough guess: {n})"
+      },
+      "rate": {
+        "openings": "{rate} big mistakes per 100 open moves in the opening (your level {level}, your target {target}).",
+        "tactics": "{rate} big mistakes per 100 open moves in the middlegame (your level {level}, your target {target}).",
+        "endgames": "{rate} big mistakes per 100 open moves in the endgame (your level {level}, your target {target}).",
+        "converting": "You let {rate}% of your winning games slip (your level {level}%, your target {target}%).",
+        "defending": "You lose {rate}% of your lost positions (your level {level}%, your target {target}%).",
+        "time": "{rate}% of your open moves start with under 10 seconds (your level {level}%, your target {target}%)."
+      },
+      "why": {
+        "by": "Of this cost: {list}.",
+        "types": "Your big mistakes here: {list}.",
+        "families": "Most of it in: {list}.",
+        "phases": "Where: {list}.",
+        "flags": "{n} games lost on time.",
+        "slips": "With the tablebase: your move changed the result in {k} of your {n} games that reached {pieces} pieces or fewer.",
+        "examples": "Your costliest moves (open one to see the game there):"
+      },
+      "example": "{date} · {opp} ({rating}) · {move} · −{points}",
+      "judgements": {
+        "blunder": "big mistakes",
+        "mistake": "mistakes",
+        "inaccuracy": "inaccuracies",
+        "flag": "lost on time"
+      },
+      "phases": {
+        "opening": "opening",
+        "middlegame": "middlegame",
+        "endgame": "endgame"
+      },
+      "most_played": "(Your most played time class; pick another at the top.)",
+      "units": {
+        "games": "{n} games",
+        "moves": "{n} moves"
+      }
+    }
   },
   "guess": {
     "title": "Guess the move",
@@ -1976,7 +2180,215 @@
       "guess": "Guess the move",
       "endgame": "Endgames",
       "coach": "Coach next to me",
-      "scout": "Get ready"
+      "scout": "Get ready",
+      "deep": "Think deep"
+    }
+  },
+  "deep": {
+    "kicker": "Think deep",
+    "title": "Long calculation",
+    "tag": "Long calculation",
+    "prompt": "Play the whole line you see: your move, his answer, your next move… as far as you can. The board stays put.",
+    "need": "Solved = {n} sound half-moves ({moves} moves): the forcing part of Stockfish's line.",
+    "your_line": "Your line:",
+    "empty": "nothing yet",
+    "turn_me": "Your move ({color})",
+    "turn_him": "His answer ({color})",
+    "judging": "Stockfish checks your line…",
+    "end_mate": "Mate in your line: check it.",
+    "end_draw": "The game ends in a draw here: check your line.",
+    "full": "{n} half-moves: that's the longest line. Check it.",
+    "illegal": "Not legal in the position you see. Tap the square the piece is on first.",
+    "check": "Check my line",
+    "take_back": "Take back",
+    "no_idea": "I don't see it",
+    "sound_half": "sound half-moves ({moves} moves)",
+    "solved": "Solved: you saw the whole forcing part.",
+    "not_yet": "Not yet: solved needs {need}.",
+    "depth_line": "{n} of the {played} half-moves you played stay sound in a row; solved needs {need}.",
+    "slip_me": "Here your {move} costs you {loss} points: Stockfish plays {best}.",
+    "slip_him": "Here you gave him {move}, which costs him {loss} points: he'd play {best}. Calculate his best answer, not the one you hope for.",
+    "slip_line": "Stockfish from there: {line}",
+    "short": "All {n} are sound, but the forcing part is {need} long: go further next time.",
+    "sf_line": "Stockfish's line: {line}",
+    "game": "In the game you played {move} (it cost {loss} points).",
+    "month": "This month: {n} moves deep on average ({half} half-moves; positions tried: {tries}). The aim: {low}-{high} moves.",
+    "again": "It comes back {when}.",
+    "practice": "Practice: the schedule doesn't change.",
+    "done": "Done: it won't come back.",
+    "next": "Next position",
+    "again_btn": "Try again",
+    "all_done": "All done for now",
+    "all_done_sub": "The ones you missed come back on {when}.",
+    "no_reviews": "Nothing to repeat: new positions come with the next update.",
+    "none_title": "No positions yet",
+    "none": "The next update looks for them in your games (or double-click deep_data.bat to find them all now, about 15 minutes).",
+    "sound_half_short": "sound half-moves"
+  },
+  "plans": {
+    "title": "Plans, not only moves",
+    "teaser": "The pawn structures you reach after the opening, what 2200+ players do from there, their model games, and a quiz.",
+    "open": "Open",
+    "none_title": "No plans yet",
+    "none": "Plans need the Lichess games (Settings > Updates & data) and an update. They show your main openings once 10+ of your games reach the same pawns after move 10.",
+    "intro": "Your pawns after move {move} (the c, d and e files: the center), and what 2200+ players do from the same pawns: their pawn breaks and piece routes, checked by Stockfish.",
+    "quiz_start": "What's the plan here? ({n} positions)",
+    "quiz_wait": "The quiz waits for Stockfish's checks: after the next update (or double-click plans_data.bat).",
+    "pending": "{n} positions still wait for Stockfish: the next updates check them (or double-click plans_data.bat).",
+    "struct_title": "In {share} of your {opening} games",
+    "struct_sub": "{n} of your games · 2200+ players: {elite} games",
+    "score_good": "A strength of yours",
+    "score_bad": "Worth the work",
+    "score": "You score {mine} here · 2200+ players with {color}: {elite}",
+    "your_plans": "Your plans: what 2200+ players with {color} do here",
+    "his_plans": "His plans: what 2200+ players with {color} do here",
+    "his_none": "No plan of his side is played in 8%+ of their games here.",
+    "cols": {
+      "plan": "Plan",
+      "elite": "2200+ players",
+      "move": "Usual move",
+      "sf": "Stockfish",
+      "you": "You",
+      "opp": "Your opponents"
+    },
+    "kind": {
+      "break": "pawn break",
+      "route": "piece route"
+    },
+    "holds": "holds",
+    "costs": "costs {n}",
+    "unchecked": "not checked yet",
+    "strong_plan": "You play it about as often as they do (or more).",
+    "weak_plan": "You play it less than half as often as they do.",
+    "more": "More: his plans and model games",
+    "less": "Less",
+    "models": "Model games",
+    "models_none": "No model game here: they need the Elite Database's monthly files (lichess_data.bat).",
+    "model_row": "White {white} – Black {black} · {result} · {moves} moves",
+    "watch": "Watch",
+    "chip": "Plans",
+    "prompt": "What's the plan here?",
+    "hint": "Play the move that starts a plan, or goes on with one.",
+    "from_game": "From your {opening} games: pawns you reach in {share} of them",
+    "show": "Show the answer",
+    "back": "Back to the plans",
+    "count": "Position {at} of {total}",
+    "right": "Right!",
+    "wrong": "Not this one",
+    "good": "{move} goes with {plan}: 2200+ players play it in {share} of their games from these pawns.",
+    "not_now": "{move} belongs to {plan}, but here it costs {cost} points of winning chances (Stockfish): not now.",
+    "not_plan": "{move} isn't one of the plans 2200+ players follow from these pawns.",
+    "answers": "The plan moves here:",
+    "answer_row": "{plan} · {share} of 2200+ games · costs {cost} here",
+    "also": "Plan moves that don't work here: {moves}.",
+    "yours": "In your game you played {move}.",
+    "quiz_score": "Right: {right} of {done}",
+    "next": "Next position",
+    "game_chip": "Model game",
+    "game_from": "It starts where the structure appeared: move {move}. The plan's moves are green.",
+    "before": "Before: {path}",
+    "plan_move": "plan: {plan}",
+    "start": "To the structure",
+    "prev": "One move back",
+    "next_move": "One move on",
+    "end": "To the end",
+    "break_name": "the {name} break",
+    "route_name": "the route {name}"
+  },
+  "session": {
+    "title": "Today's {n} minutes",
+    "kicker": "Today",
+    "sub": "Picked from what costs you most and what's due. One start; the app moves you from part to part.",
+    "sub_active": "Part {at} of {of} is going",
+    "sub_done": "Done today: {min} min. Come back tomorrow, or do another round.",
+    "none": "Nothing to train yet: the next update brings your puzzles and trainers.",
+    "parts": {
+      "puzzles": "Puzzles",
+      "deep": "Think deep",
+      "plans": "What's the plan here?",
+      "after": "After the opening",
+      "endgames": "Endgames",
+      "finish": "Finish the job",
+      "save": "Save the game",
+      "sprint": "Puzzle sprint"
+    },
+    "min": "{n} min",
+    "why": {
+      "due_puzzles": "{n} repeats due first, then new ones",
+      "due_deep": "{n} lines to try again",
+      "deep": "Calculation: your middlegame mistakes cost you {n} points per 100 games; the aim is 8-10 moves",
+      "cost": "{skill} costs you {n} points per 100 games",
+      "plain": "From your trainers"
+    },
+    "start": "Start ({n} min)",
+    "continue": "Continue",
+    "again": "Another round ({n} min)",
+    "done_today": "Done today",
+    "bar": "Today's {n} minutes · part {at} of {of}",
+    "back": "Back to it",
+    "next": "Next part",
+    "finish": "Finish",
+    "end": "End",
+    "time_up": "Time's up: next part",
+    "over": "+{t} over",
+    "now": "Part {at} of {of}: {part}",
+    "nothing": "No session today yet",
+    "to_today": "Back to Today",
+    "sum_title": "Session done",
+    "sum_sub": "{min} min, {n} answers ({right} right)",
+    "spent": "{spent} of {min} minutes"
+  },
+  "proof": {
+    "per100": "per 100 moves",
+    "what": {
+      "tactics": "your big mistakes in the middlegame",
+      "openings": "your big mistakes in the opening",
+      "endgames": "your big mistakes in the endgame",
+      "converting": "the winning games you let slip",
+      "defending": "the lost positions you lost",
+      "time": "your moves in time trouble"
+    },
+    "long": {
+      "fell": "Since you started {trainer} ({date}): {what} fell from {before} to {since}{unit} in your games. It's working.",
+      "rose": "Since you started {trainer} ({date}): {what} rose from {before} to {since}{unit} in your games. No help yet, so Today's session gives it less time.",
+      "same": "Since you started {trainer} ({date}): {what} stayed about the same ({before} → {since}{unit}). No proof yet that it helps, so Today's session gives it less time.",
+      "early": "Since you started {trainer} ({date}): too early to tell, week {weeks} of the {min} a fair trial takes ({n} chances in your games so far)."
+    },
+    "short": {
+      "fell": "since {date}: fell {before} → {since}",
+      "rose": "since {date}: rose {before} → {since}",
+      "same": "since {date}: no change yet",
+      "early": "since {date}: too early to tell"
+    }
+  },
+  "week": {
+    "title": "This week (since {from})",
+    "long": "Longer games: {n} of {goal}",
+    "long_sub": "10 minutes or more, so there's time to calculate; bullet was {p}% of your games in the last 4 weeks",
+    "long_sub_plain": "10 minutes or more, so there's time to calculate",
+    "losses": "Review every loss: {done} of {n}",
+    "no_losses": "No losses to review (today and yesterday)",
+    "losses_sub": "today's and yesterday's; this week {ok} of {n} reviewed by the next day",
+    "losses_phone": "On the laptop (Review > My games):",
+    "review_next": "Review the next",
+    "no_rule": "No stop rule needed: your games show no tilt",
+    "no_rule_sub": "Checked on your last year, big mistakes against your other games: {list}",
+    "rule_names": {
+      "streak2": "after 2 losses in a row",
+      "midnight": "after midnight",
+      "long_session": "from the 10th game of a session"
+    },
+    "rule": {
+      "streak2": "Stop after 2 losses in a row",
+      "midnight": "No games after midnight",
+      "long_session": "Take a 30-minute break after {n} games in a row"
+    },
+    "kept": "Kept this week.",
+    "broken": "{n} games past it this week.",
+    "rule_why": {
+      "streak2": "After 2 losses in a row you make {ratio}× your usual big mistakes (z {z}).",
+      "midnight": "After midnight you make {ratio}× your usual big mistakes (z {z}).",
+      "long_session": "From game {n} of a session on you make {ratio}× your usual big mistakes (z {z})."
     }
   }
 }

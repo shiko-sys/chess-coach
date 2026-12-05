@@ -18,6 +18,7 @@ import { face, laptopXp, playMood, xpInfo } from "../cat.js";
 import * as PO from "../playout.js";
 import * as LD from "../ladder.js";
 import * as EG from "./endgames.js";
+import { threatText } from "../why.js";
 
 let ctx = null;
 let board = null;
@@ -468,24 +469,6 @@ async function askThreat() {
     if (S && c.id === S.id && S.moves.length === ply) c.threat = { ...answer, ply };
   } catch (error) { toast(error.message, true); }
   draw(false);
-}
-
-// What he threatens, in the words of "Why is this a mistake?" (the facts come from motifs.py).
-function threatText(answer) {
-  if (answer.check) return [t("play.coach.t_check")];
-  if (answer.none || !answer.facts) return [t("play.coach.t_none", { move: "–" })];
-  const f = answer.facts, targets = f.targets || [];
-  const piece = (name) => t("review.why.pieces." + name);
-  const on = (target) => (target ? t("review.why.on", { piece: piece(target[1]), square: target[0] }) : "");
-  const reply = f.reply || answer.san;
-  const out = [];
-  if (f.motif === "mate" || f.motif === "back_rank" || f.mate) out.push(t("play.coach.t_mate", { line: f.line }));
-  else if (f.motif === "hanging" && targets[0]) out.push(t("play.coach.t_hanging", { reply, piece: piece(targets[0][1]), square: targets[0][0] }));
-  else if (f.motif === "fork") out.push(t("play.coach.t_fork", { reply, a: on(targets[0]), b: on(targets[1]) }));
-  else if (f.motif) out.push(t("play.coach.t_tactic", { line: f.line }));
-  else return [t("play.coach.t_none", { move: answer.san })];
-  if (f.motif !== "mate" && f.motif !== "back_rank" && !f.mate && f.gain >= 1) out.push(t("play.coach.t_gain", { n: f.gain }));
-  return out;
 }
 
 function drawCoach() {

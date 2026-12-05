@@ -13,14 +13,16 @@ import * as EX from "./explorer.js";
 import * as REP from "./repertoire.js";
 import * as GU from "./guess.js";
 import * as SC from "./scout.js";
+import * as PL from "./plans.js";
 import { Board } from "../board.js";
 import { scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
 import { markToday } from "../daily.js";
+import { markReviewed } from "../session.js";
 
 // How a game ended ("timeout"), in the app's language; chess.com's own word when there is no text for it.
 const endWord = (end) => (!end ? "" : has("review.ends." + end) ? t("review.ends." + end) : end);
 
-const SUBS = api.PHONE ? ["mistakes", "openings", "after", "best", "habits"] : ["games", "mistakes", "openings", "after", "guess", "scout", "best", "habits", "analysis"];
+const SUBS = api.PHONE ? ["mistakes", "openings", "after", "plans", "best", "habits"] : ["games", "mistakes", "openings", "after", "plans", "guess", "scout", "best", "habits", "analysis"];
 const SECTIONS = {
   mistakes: [["mistakes"], ["renderAccuracy", "renderPhases", "renderClock", "renderMotifs"]],
   openings: [["openings"], ["renderOpenings", "renderDrops"]],
@@ -40,6 +42,7 @@ export function leave() {
   GU.leave();
   SC.leave();
   AO.leave();
+  PL.leave();
   EX.leave();
   if (board) board.destroy();
   board = null;
@@ -63,10 +66,15 @@ export async function render(main, context, sub) {
     tabs, content);
   ctx.redraw = () => render(Object.assign(main, { innerHTML: "" }), ctx, page);
   if (page === "games") {
+    if (ctx.openGame) {  // trainer step 31: another screen opens one game at a move (My skills' example games)
+      open = { id: ctx.openGame.id, at: ctx.openGame.ply };
+      ctx.openGame = null;
+    }
     right.append(scopeSwitch(ctx, () => { list.games = []; open = null; drawGames(content); }));
     return drawGames(content);
   }
   if (page === "after") return AO.draw(content, ctx);  // trainer step 9: its own data, no time-class switch
+  if (page === "plans") return PL.draw(content, ctx);  // trainer step 30: plans in my structures (laptop and phone)
   if (page === "guess") return GU.draw(content, ctx);  // extras step 26: guess the move in strong games (laptop)
   if (page === "scout") return SC.draw(content, ctx);  // extras step 27: get ready for an opponent (laptop)
   if (page === "analysis") {  // trainer step 23: the switch picks my games for the explorer's "You"
@@ -78,9 +86,16 @@ export async function render(main, context, sub) {
     const explorer = el("div"), repertoire = el("div");
     sections = el("div");
     const guess = GU.teaser(ctx);  // extras step 26: strong games in my openings
-    content.append(explorer, repertoire, ...(guess ? [guess] : []), sections);
+    const plans = PL.teaser(ctx);  // trainer step 30: plans in the structures I reach
+    content.append(explorer, repertoire, ...(plans ? [plans] : []), ...(guess ? [guess] : []), sections);
     EX.draw(explorer, ctx);
     REP.draw(repertoire, ctx, EX.show);
+  } else if (page === "openings") {  // the phone: the plans card above the numbers
+    const plans = PL.teaser(ctx);
+    if (plans) {
+      sections = el("div");
+      content.append(plans, sections);
+    }
   }
   right.append(scopeSwitch(ctx, () => { EX.refresh(); drawSections(sections, page); }));
   await drawSections(sections, page);
@@ -189,7 +204,12 @@ function verdictOf(m) {
 }
 
 async function drawGame(box) {
-  if (!open.moves) open = await api.get("/api/game?id=" + open.id);
+  if (!open.moves) {
+    const start = open.at, gid = open.id;  // trainer step 31: open at this half-move
+    open = await api.get("/api/game?id=" + gid);
+    if (start != null) at = start;
+    if (open.result === "loss") markReviewed(gid);  // the weekly game plan: every loss reviewed
+  }
   markToday("reviewed");  // Today's third step
   const g = open;
   at = Math.min(at || 0, g.moves.length);

@@ -13,10 +13,15 @@ import { look } from "../look.js";
 import { readCodes, showCodes } from "../sync.js";
 import { beatDrop, HARD_PUZZLE, play as playSound } from "../sound.js";
 import * as PO from "../playout.js";
-import { whyText } from "../why.js";
+import { threatText, whyText } from "../why.js";
 import * as AN from "./analysis.js";
 import * as SP from "./sprint.js";
+import * as DS from "./deep.js";
+import * as DP from "../deep.js";
 import { grew, laptopXp, reactRow, todayRow, XP, xpInfo } from "../cat.js";
+import * as RUN from "../session.js";
+import { loadProof } from "../proof.js";
+import * as SS from "./session.js";
 
 let ctx = null;
 let trainer = null;
@@ -30,9 +35,12 @@ let keyHandler = null;
 let blindTimer = null;   // blind puzzles: the countdown until the pieces go
 let laptop = null;       // extras step 17: the cat's XP from the laptop-only trainers (cat.js laptopXp)
 let xp = null;           // and everything the cat shows (cat.js xpInfo)
+let deepState = null;    // trainer step 29: the long calculation's tries (deep.js), for Today's steps
+let sessionLog = null;   // trainer step 31: Today's 20 minutes, the session log (session.js)
 
 export function leave() {
   SP.leave();
+  DS.leave();
   if (board) board.destroy();
   board = null;
   clearTimeout(timer);
@@ -80,6 +88,11 @@ export async function render(main, context, sub) {
   xp = xpInfo(trainer.state, laptop);
   if (sub === "puzzles") return renderPlayer(main);
   if (sub === "sprint" && SP.available(ctx)) return SP.render(main, ctx, trainer);  // extras step 24
+  if (sub === "deep" && DS.available(ctx)) return DS.render(main, ctx);  // trainer step 29: think deep
+  if (sub === "session") return SS.render(main, ctx);  // trainer step 31: Today's 20 minutes, its summary
+  deepState = DS.available(ctx) ? await DP.loadState() : null;
+  await loadProof(ctx);  // trainer step 31 (b): which trainers help (the session's time, its chips)
+  sessionLog = await RUN.loadLog();
   renderOverview(main);
 }
 
@@ -129,29 +142,24 @@ function renderOverview(main) {
   main.append(el("div", "today", stepsCard(), puzzlesCard(), focusCard(), planCard(), playoutCard(), habitCard()));
 }
 
-// "Where do I start?" (the user, 2026-12-04): today's few steps in order, the next one with the big button: the
-// trainer's puzzles, a game against the bot (laptop) and a look at a game in Review, ticked as they get done.
+// "Where do I start?" (the user, 2026-12-04): Today's 20 minutes (trainer step 31, screens/session.js) is the one start:
+// its parts picked from every trainer by what costs me most and what is due, one Start button. Under it the weekly game
+// plan (step 31 c: longer games, every loss reviewed, the stop rules my games show), ticked; before its first update,
+// the old steps: a game against the bot (laptop) and a look at a game in Review.
 function stepsCard() {
-  const plan = trainer.plan(), left = plan.due.length + plan.fresh.length, done = trainer.doneToday(), did = didToday();
-  const steps = [
-    { key: "puzzles", done: trainer.items.length > 0 && left === 0, go: () => ctx.go("today", "puzzles"),
-      sub: left ? t("today.steps.puzzles_left", { n: n(left) }) : t("today.steps.puzzles_done", { n: n(done) }) },
-    api.PHONE ? null : { key: "play", done: Boolean(did.played), go: () => ctx.go("play"), sub: t("today.steps.play_sub") },
-    { key: "review", done: Boolean(did.reviewed), go: () => ctx.go("review", api.PHONE ? "mistakes" : "games"), sub: t("today.steps.review_sub") },
+  const did = didToday();
+  const extra = SS.weekRows(ctx, sessionLog) || [  // trainer step 31 (c): the weekly game plan, else the old steps
+    api.PHONE ? null : extraStep("play", Boolean(did.played), () => ctx.go("play")),
+    extraStep("review", Boolean(did.reviewed), () => ctx.go("review", api.PHONE ? "mistakes" : "games")),
   ].filter(Boolean);
-  const next = steps.find((s) => !s.done), days = xp.streak;  // days in a row with any training (the cat counts them)
-  const card = el("article", "card steps" + (next ? "" : " all-done"));
-  card.append(el("div", "steps-head",
-    el("div", null, el("h2", null, next ? t("today.steps.title", { n: steps.length }) : t("today.steps.all_done")),
-      el("p", "sub", next ? t("today.steps.sub") : t("today.steps.all_done_sub"))),
-    days > 1 ? el("span", "streak", t("today.steps.streak", { n: days })) : null));
-  card.append(el("ol", "step-list", ...steps.map((s, i) => el("li", "step" + (s.done ? " done" : "") + (s === next ? " next" : ""),
-    el("span", "step-num", s.done ? "✓" : String(i + 1)),
-    el("div", "step-text", el("b", null, t("today.steps." + s.key)), el("span", null, s.sub)),
-    el("button", { class: "btn" + (s === next ? " primary" : ""), type: "button", onclick: s.go },
-      s === next ? t("today.steps.start") : s.done ? t("today.steps.again") : t("today.steps.go"))))));
-  if (look().cat) card.append(todayRow(xp, grew(xp)));  // extras step 17: the cat, its XP and its stage
-  return card;
+  return SS.card(ctx, { trainer, deepState, log: sessionLog, streak: xp.streak, extra,  // the cat counts the days in a row
+    cat: look().cat ? todayRow(xp, grew(xp)) : null });  // extras step 17: the cat, its XP and its stage
+}
+
+function extraStep(key, done, go) {
+  return el("div", "session-row" + (done ? " done" : ""), el("span", "step-num", done ? "✓" : "•"),
+    el("div", "step-text", el("b", null, t("today.steps." + key)), el("span", null, t("today.steps." + key + "_sub"))),
+    el("button", { class: "btn small", type: "button", onclick: go }, done ? t("today.steps.again") : t("today.steps.go")));
 }
 
 // Trainer step 13: a habit question missed in Play's pop quiz comes back here when its FSRS card is due
@@ -304,7 +312,8 @@ async function fromPhone(payload) {
 }
 
 const KIND_COLORS = { missed: "var(--brilliant)", instead: "var(--bad)", punish: "var(--great)", lichess: "var(--accent)",
-  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)", calc: "var(--tc-blitz)", quiz: "var(--great)" };
+  foresight: "var(--warn)", endgame: "var(--good)", rep: "var(--win)", calc: "var(--tc-blitz)", quiz: "var(--great)",
+  threat: "var(--tc-rapid)" };
 
 // The line under Today's puzzle card about the first puzzle: its game, or for a Lichess puzzle its rating and theme.
 function firstLine(next) {
@@ -453,6 +462,7 @@ function renderPlayer(main) {
 function loadNext() {
   const p = trainer.next();
   cur = p ? startPuzzle(p) : null;
+  if (cur && p.kind === "threat") cur.th = { done: false };  // trainer step 29: his threat first, then my move
   const L = look();
   if (cur && L.blind && blindPick(p, L.blind_every)) cur.blind = { secs: L.blind_secs, left: L.blind_secs, hidden: false };
   lastAt = 0;
@@ -511,8 +521,10 @@ function drawBoard(animate) {
   board.blind = !cur.answer && (calc || hidden);
   if (!cur.answer) {
     const shown = calc ? cur.start : hidden ? {} : cur.pos;
-    board.set({ fen: placement(shown), last: calc ? p.last : cur.last }, { animate: animate && !hidden, sound: animate });
+    board.set({ fen: placement(shown), last: calc ? p.last : cur.last, arrows: hidden ? [] : threatArrows(cur) },
+      { animate: animate && !hidden, sound: animate });
     if (cur.busy || (cur.blind && !hidden)) board.disable();
+    else if (cur.th && !cur.th.done) board.enable(p.threat.legal.map(([u]) => u), onThreat);
     else board.enable(cur.node.legal.map(([u]) => u), onMove);
     return;
   }
@@ -538,6 +550,23 @@ function drawBoard(animate) {
     state.arrows.push(arrow(next.uci, cur.at % 2 === 0 ? "" : "mine", cur.at % 2 === 1));
   }
   board.set(state, { animate, sound: animate });
+}
+
+// Trainer step 29, "What does he want?": his move as if it were his turn, judged; then the board takes my move, with
+// his real threat drawn (and my guess, when it was another move).
+function onThreat(uci) {
+  if (!cur || !cur.th || cur.th.done) return;
+  const c = cur, th = c.p.threat;
+  c.th = { done: true, uci, right: th.right.includes(uci), san: (th.legal.find(([u]) => u === uci) || [uci, uci])[1] };
+  playSound(c.th.right ? "end" : "move");
+  drawBoard(false);
+  document.querySelector(".pz-panel").replaceChildren(...beforePanel());
+}
+
+function threatArrows(c) {
+  if (!c.th || !c.th.done) return [];
+  const th = c.p.threat, arrow = (uci, kind, dashed) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), kind, dashed });
+  return [arrow(th.best, "bad", false), ...(c.th.uci && c.th.uci !== th.best ? [arrow(c.th.uci, "", true)] : [])];
 }
 
 function onMove(uci, { dropped } = {}) {
@@ -579,21 +608,22 @@ function onMove(uci, { dropped } = {}) {
 function finish(right, uci, branch) {
   clearInterval(blindTimer);
   const rating = trainer.rating().r;
-  const result = trainer.answer(cur.p, right, (Date.now() - cur.t0) / 1000, { blind: Boolean(cur.blind) });
-  cur.answer = { uci, right, before: result.before, after: result.after, rating: result.rating, calc: result.calc };
+  const th = cur.th ? Boolean(cur.th.right) : null, both = right && th !== false;  // "What does he want?": both parts
+  const result = trainer.answer(cur.p, both, (Date.now() - cur.t0) / 1000, { blind: Boolean(cur.blind), threat: th });
+  cur.answer = { uci, right: both, move: right, before: result.before, after: result.after, rating: result.rating, calc: result.calc };
   // extras step 18: a hard puzzle solved (a Lichess one 200+ above my puzzle rating), or the Brilliant I missed in my
   // game found (its puzzle): the beat-drop
   const above = cur.p.rating ? Math.round(cur.p.rating - rating) : 0;
-  cur.answer.hard = right && (cur.p.kind === "missed" || above >= HARD_PUZZLE) ? { above: cur.p.kind === "missed" ? 0 : above } : null;
+  cur.answer.hard = both && (cur.p.kind === "missed" || above >= HARD_PUZZLE) ? { above: cur.p.kind === "missed" ? 0 : above } : null;
   if (look().cat) {  // extras step 17: the cat reacts, once (the panel can be drawn again)
     const info = xpInfo(trainer.state, laptop);
-    cur.answer.cat = { stage: info.stage, mood: cur.answer.hard ? "party" : right ? "happy" : uci ? "shocked" : "idle",
-      xp: right ? XP.puzzle_right : XP.puzzle_wrong, grewTo: grew(info) ? info.stage : null };
+    cur.answer.cat = { stage: info.stage, mood: cur.answer.hard ? "party" : both ? "happy" : uci ? "shocked" : "idle",
+      xp: both ? XP.puzzle_right : XP.puzzle_wrong, grewTo: grew(info) ? info.stage : null };
   }
   finishLine(cur, right, uci, branch);
   lastAt = cur.at;
   if (cur.answer.hard) beatDrop();
-  else playSound(right ? "end" : "move");
+  else playSound(both ? "end" : "move");
   draw();
 }
 
@@ -638,13 +668,14 @@ const writtenMoves = (c, moves) => moves.map((m, i) => numbered({ p: c.p, line: 
 
 function beforePanel() {
   const c = cur, p = c.p, calc = p.kind === "calc";
+  if (c.th && !c.th.done) return threatPanel();
   const color = t("puzzles." + p.color);
   const hidden = Boolean(c.blind && c.blind.hidden), squares = calc || hidden;
   const prompt = calc ? t("kinds.calc.prompt", { n: p.depth }) : c.step > 1 ? t("puzzles.keep_going", { step: c.step, max: trainer.set.max_moves })
-    : t("kinds." + p.kind + ".prompt");
+    : p.kind === "threat" ? t("kinds.threat.prompt_move") : t("kinds." + p.kind + ".prompt");
   const hint = c.busy ? t("puzzles.answering") : c.blind && !hidden ? t("puzzles.blind_look")
     : squares ? t("puzzles.tap_from") : t("puzzles.tap_piece", { color: color.toLowerCase() });
-  const out = [tag(p, trainer.st(p)), el("p", "pz-prompt", prompt)];
+  const out = [tag(p, trainer.st(p)), ...(c.th ? threatResult(c) : []), el("p", "pz-prompt", prompt)];
   if (calc) out.push(el("p", "pz-written", el("b", null, t("puzzles.calc_after")), " ", writtenMoves(c, c.moves)));
   out.push(el("p", "pz-turn", t("puzzles.to_move", { color, move: moveNumber(c) })), el("p", "pz-meta", metaLine(p)));
   if (c.blind && !hidden) {
@@ -660,6 +691,26 @@ function beforePanel() {
   actions.append(el("button", { class: "btn", type: "button", onclick: giveUp, disabled: c.busy || null }, t("puzzles.show")));
   out.push(actions);
   return out;
+}
+
+// Trainer step 29: the first part of "What does he want?": his pieces move, as if it were his turn.
+function threatPanel() {
+  const c = cur, p = c.p, his = t("puzzles." + (p.color === "white" ? "black" : "white"));
+  return [tag(p, trainer.st(p)), el("p", "pz-prompt", t("kinds.threat.prompt"), " ", helpButton("threat_pz")),
+    el("p", "pz-turn", t("puzzles.threat_turn", { color: his })), el("p", "pz-meta", metaLine(p)),
+    hintLine(t("puzzles.tap_piece", { color: his.toLowerCase() }), his),
+    el("div", "pz-actions", el("button", { class: "btn", type: "button", onclick: giveUp }, t("puzzles.show")))];
+}
+
+// What he wants, in the words of Play's "What does he threaten?", and whether my move on his side was it.
+function threatWords(p) {
+  return threatText({ facts: p.threat.facts, san: p.threat.san });
+}
+
+function threatResult(c) {
+  const th = c.p.threat;  // his move has no number: it is "as if it were his turn"
+  const said = c.th.right ? t("puzzles.threat_right", { move: c.th.san }) : t("puzzles.threat_wrong", { move: th.san, mine: c.th.san });
+  return [el("p", "pz-verdict " + (c.th.right ? "good" : "bad"), said), ...threatWords(c.p).map((line) => el("p", "pz-note", line))];
 }
 
 // The hint under the prompt follows the board: pick up a piece, put it down, or "that piece can't move". With moves by
@@ -708,6 +759,13 @@ function afterPanel() {
       ? t("puzzles.kept", { move: label(c.wrong.san), mine: pct(line[2] / 100), best: pct(lines[0][2] / 100) })
       : t("puzzles.worse", { move: label(c.wrong.san) })), " ", line ? helpButton("win_chance") : null);
   }
+  if (p.kind === "threat") {  // trainer step 29: his threat, then my move; right = both
+    verdict = a.right ? [t("puzzles.right"), "good"] : !c.th.done ? [t("puzzles.shown"), "bad"]
+      : a.move ? [t("puzzles.threat_half"), "bad"] : [t("puzzles.wrong"), "bad"];
+    const mine = label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]);
+    detail = a.move ? t("puzzles.best", { move: label(c.moves[0].san) })
+      : a.uci != null ? t("puzzles.threat_stop", { move: label(c.wrong.san), right: mine }) : t("puzzles.threat_stop_shown", { right: mine });
+  }
   if (p.kind === "rep" && a.uci != null && !a.right) {  // not a mistake: just not the move of my repertoire
     detail = t("puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
   }
@@ -721,6 +779,7 @@ function afterPanel() {
   }
   if (c.blind) out.push(el("p", "pz-note", t(p.kind === "lichess" ? "puzzles.blind_done_li" : "puzzles.blind_done")));
   if (p.kind === "calc") out.push(calcBox(p, a));
+  else if (p.kind === "threat") out.push(threatBox(p, c));
   else if (p.kind === "lichess") {
     out.push(el("p", "pz-note", t("puzzles.theme", { motif: t("lichess.groups." + p.group) })));
     if (a.rating) {
@@ -767,6 +826,17 @@ function foresightBox(p, a) {
     t("puzzles.fs_likely", { move: label, p: pct(p.prob) }), " ", helpButton("foresight")));
   for (const line of whyText(p.why, ctx.data.motif_labels || {}, { drop: "puzzles.fs_drop", best: false })) box.append(el("p", null, line));
   if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
+  return box;
+}
+
+// Trainer step 29: what he wanted (and my guess), and the move I played in the game.
+function threatBox(p, c) {
+  const box = el("div", "pz-foresight"), th = p.threat;
+  box.append(el("p", null, el("b", null, t("puzzles.threat_title")), " ", c.th.done
+    ? (c.th.right ? t("puzzles.threat_found", { move: c.th.san }) : t("puzzles.threat_wrong", { move: th.san, mine: c.th.san }))
+    : t("puzzles.threat_was", { move: th.san }), " ", helpButton("threat_pz")));
+  for (const line of threatWords(p)) box.append(el("p", null, line));
+  if (p.played_san) box.append(el("p", "pz-meta", t("puzzles.threat_game", { move: `${p.move_number}${p.color === "white" ? "." : "..."} ${p.played_san}` })));
   return box;
 }
 
