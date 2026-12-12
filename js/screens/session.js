@@ -11,6 +11,7 @@ import { Trainer } from "../puzzles.js";
 import * as DP from "../deep.js";
 import * as RUN from "../session.js";
 import { proofFactor, proofLine } from "../proof.js";
+import { checkMark } from "../motion.js";
 import { available as deepReady } from "./deep.js";
 import { available as sprintReady } from "./sprint.js";
 
@@ -65,8 +66,9 @@ async function end(ctx, run, done = false) {
 }
 
 // ---------------------------------------------------------------- Today's top card
-// extra: rows under the parts (Today's other steps), cat: the cat's row; log: the session log (done today?).
-export function card(ctx, { trainer, deepState, log, streak = 0, extra = [], cat = null }) {
+// extra: rows under the parts (Today's other steps), cat: the cat's row; log: the session log (done today?);
+// risk: my days in a row end tonight unless I train today.
+export function card(ctx, { trainer, deepState, log, streak = 0, risk = false, extra = [], cat = null }) {
   const parts = RUN.pick(inputs(ctx, trainer, deepState));
   const active = RUN.activeRun(), done = RUN.runsOn(log || RUN.emptyLog());
   const total = parts.reduce((a, p) => a + p.min, 0);
@@ -75,20 +77,21 @@ export function card(ctx, { trainer, deepState, log, streak = 0, extra = [], cat
     el("div", null, el("h2", null, t("session.title", { n: RUN.MINUTES })),
       el("p", "sub", active ? t("session.sub_active", { at: active.at + 1, of: active.parts.length })
         : done.length ? t("session.sub_done", { min: Math.round(done.reduce((a, r) => a + r.parts.reduce((b, p) => b + p[2], 0), 0) / 60) })
-          : t("session.sub"))),
+          : t("session.sub")),
+      risk && streak > 1 ? el("p", "urgent", t("today.steps.streak_risk", { n: streak })) : null),  // urgency in words (2026-12-12)
     el("div", "steps-right", streak > 1 ? el("span", "streak", t("today.steps.streak", { n: streak })) : null, helpButton("session", { n: RUN.MINUTES }))));
   if (!parts.length) {
     box.append(el("p", "fine", t("session.none")));
   } else {
     box.append(el("ol", "step-list", ...parts.map((p, i) => el("li", "step" + (active && active.at > i ? " done" : "") + (active && active.at === i ? " next" : ""),
-      el("span", "step-num", active && active.at > i ? "✓" : String(i + 1)),
+      el("span", "step-num", active && active.at > i ? checkMark() : String(i + 1)),
       el("div", "step-text", el("b", null, t("session.parts." + p.key), el("span", "run-min", " · " + t("session.min", { n: p.min }))),
         el("span", null, whyText(p)), proofLine(ctx, p.key, { short: true, chip: true }) || "")))));
     const go = active ? () => goPart(ctx, active) : () => start(ctx, parts);
     box.append(el("div", "session-go",
       el("button", { class: "btn primary big", type: "button", onclick: go },
         active ? t("session.continue") : done.length ? t("session.again", { n: total }) : t("session.start", { n: total })),
-      done.length && !active ? el("span", "chip good", "✓ " + t("session.done_today")) : null));
+      done.length && !active ? el("span", "chip good", checkMark(), t("session.done_today")) : null));
   }
   if (extra.length) box.append(el("div", "session-extra", ...extra));
   if (cat) box.append(cat);
@@ -163,7 +166,7 @@ export async function render(main, ctx) {
   card.append(el("div", "card-head", el("div", null, el("h2", null, t("session.sum_title")),
     el("p", "sub", t("session.sum_sub", { min: Math.max(1, Math.round(spent / 60)), n: n(answers.length + quiz.length), right: n(right) })))));
   card.append(el("ol", "step-list", ...last.parts.map((p) => el("li", "step" + (p.spent ? " done" : ""),
-    el("span", "step-num", p.spent ? "✓" : "–"),
+    el("span", "step-num", p.spent ? checkMark() : "–"),
     el("div", "step-text", el("b", null, t("session.parts." + p.key)),
       el("span", null, t("session.spent", { spent: Math.round(p.spent / 60), min: p.min })))))));
   card.append(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("today") }, t("session.to_today"))));
@@ -182,7 +185,7 @@ export function weekRows(ctx, log) {
   const reviewed = (log || RUN.emptyLog()).reviewed || {};
   const today = G.today, yesterday = RUN.addDay(today, -1);
   const row = (state, title, sub, button = null, help = null) => el("div", "session-row " + state,
-    el("span", "step-num", state === "done" ? "✓" : state === "broken" ? "!" : "•"),
+    el("span", "step-num", state === "done" ? checkMark() : state === "broken" ? "!" : "•"),
     el("div", "step-text", el("b", null, title, help ? " " : null, help), el("span", null, sub)), button);
   const out = [el("p", "week-head", t("week.title", { from: fmtDay(G.week) }), " ", helpButton("game_plan", { goal: G.goal, avg: G.avg,
     weeks: G.rules.goal_weeks, min: G.rules.min_goal, max: G.rules.max_goal, days: G.rules.stop_days, z: G.rules.min_z }))];

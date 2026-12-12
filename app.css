@@ -1213,3 +1213,293 @@ html[lang="ar"] .fit-pick h3 { font-family: var(--font-ar); font-weight: 650; }
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-base) 18%, transparent); }
 .ms-bar { display: block; height: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; margin-top: 4px; }
 .ms-bar i { display: block; height: 100%; background: var(--accent-base); border-radius: 4px; }
+/* 2026-12-12: my card in the sidebar, and the style card it opens */
+.me-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px; background: var(--card-2);
+  border: 1px solid var(--line); color: var(--text); text-align: start; cursor: pointer; font: inherit; transition: border-color .2s var(--ease); }
+.me-card:hover { border-color: var(--accent-line); }
+.me-card .cat { width: 40px; height: 40px; flex: none; }
+.me-card > div { display: grid; min-width: 0; } .me-card b { font-size: 13.5px; } .me-card span { font-size: 12px; color: var(--muted); }
+.sc-layer { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, .62); display: grid; place-items: center; padding: 20px; }
+.sc-box { display: grid; gap: 14px; justify-items: center; max-height: 100%; }
+.sc-canvas { width: min(440px, 86vw); height: auto; border-radius: 16px; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .8); }
+
+/* ---------------------------------------------------------------- Polish (2026-12-12): the two design checklists the
+   user sent (TRAINER_PLAN.md, "Polish"). Last in the file, so these rules win over the older ones above. */
+/* All shades the same hue: every neutral is one blue-gray (hue 214), the charts' grays too (they were warm), and the
+   small gray text reads better (4.7:1 on a card in the dark theme, 4.9:1 in the light one). */
+[data-theme="dark"] {
+  --text: #edf0f4; --text-2: #a6aeb9; --muted: #7f8894; --paper-ink: #edf0f4;
+  --grid: #272b2f; --axis: #32363b; --draw: #b7bcc3; --volume: #7a8490;
+}
+[data-theme="light"] {
+  --bg: #f2f3f4; --side: #fafafb; --card-2: #f5f6f7; --raise: #ebecee; --muted: #68717d;
+  --grid: #d9dde1; --axis: #b7bcc3; --draw: #b7bcc3; --volume: #7f848b;
+}
+/* ... and the last purple and yellow gradients of 2026-12-04 come from the accent now, mixed in oklab (no gray middle) */
+.sp-bolt, .sp-life { background: linear-gradient(135deg in oklab, color-mix(in srgb, var(--accent-base) 55%, white), var(--accent-base));
+  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--accent-base) 80%, black); }
+.sp-mode[aria-pressed="true"] { background: var(--accent-soft); }
+.sk-bar i, .sc-track i, .run-track i, .cat-bar i { background: linear-gradient(90deg in oklab, var(--accent-base), var(--accent)); }
+[dir="rtl"] .sk-bar i, [dir="rtl"] .sc-track i, [dir="rtl"] .run-track i, [dir="rtl"] .cat-bar i { background: linear-gradient(270deg in oklab, var(--accent-base), var(--accent)); }
+.goalbar i, .ex-bar i { background: linear-gradient(90deg in oklab, var(--accent), var(--good)); }
+.ms-medal.got { background: radial-gradient(circle at 35% 30% in oklab, color-mix(in srgb, var(--accent-base) 70%, white), var(--accent-base) 70%); }
+.xp-gain { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.sk-bar .sk-mark.target { background: var(--warn); }
+/* Eased gradients: a fade to nothing follows an ease curve (16 stops), so it has no hard band where it starts */
+.coach-item .claim.clamp {
+  -webkit-mask-image: linear-gradient(#000 45%, rgba(0, 0, 0, .987) 49.5%, rgba(0, 0, 0, .951) 53.5%, rgba(0, 0, 0, .896) 57.4%, rgba(0, 0, 0, .825) 61%,
+    rgba(0, 0, 0, .741) 64.4%, rgba(0, 0, 0, .648) 67.6%, rgba(0, 0, 0, .55) 70.6%, rgba(0, 0, 0, .45) 73.6%, rgba(0, 0, 0, .352) 76.6%,
+    rgba(0, 0, 0, .259) 79.8%, rgba(0, 0, 0, .175) 83.2%, rgba(0, 0, 0, .104) 86.7%, rgba(0, 0, 0, .049) 90.5%, rgba(0, 0, 0, .013) 94.7%, transparent);
+  mask-image: linear-gradient(#000 45%, rgba(0, 0, 0, .987) 49.5%, rgba(0, 0, 0, .951) 53.5%, rgba(0, 0, 0, .896) 57.4%, rgba(0, 0, 0, .825) 61%,
+    rgba(0, 0, 0, .741) 64.4%, rgba(0, 0, 0, .648) 67.6%, rgba(0, 0, 0, .55) 70.6%, rgba(0, 0, 0, .45) 73.6%, rgba(0, 0, 0, .352) 76.6%,
+    rgba(0, 0, 0, .259) 79.8%, rgba(0, 0, 0, .175) 83.2%, rgba(0, 0, 0, .104) 86.7%, rgba(0, 0, 0, .049) 90.5%, rgba(0, 0, 0, .013) 94.7%, transparent); }
+/* Slashed zeros in code: moves, clocks, FEN and PGN text */
+.pz-move, .play-moves, .po-clock, .sc-ply, .gu-pt, .lesson-san, .pl-key, .an-paste, .modal textarea, code, kbd, samp, pre {
+  font-variant-numeric: slashed-zero; }
+/* Fade overlaps as a group: the board's arrows fade together (board.js puts them in one <g>) */
+.board .arrows { opacity: .86; pointer-events: none; }
+.board .arrows .arrow { opacity: 1; }
+/* Highlights stick out: the one marked thing in a list is clearly brighter than its neighbours, with a bar at its start */
+.step.next { position: relative; }
+.step.next::before { content: ""; position: absolute; inset-block: 12px; inset-inline-start: 0; width: 3px; border-radius: 3px; background: var(--accent); }
+[data-theme="dark"] .step.next { background: color-mix(in srgb, var(--accent) 17%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent) inset; }
+.lesson-step.on { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); }
+/* Use my design system: the hero's last fixed whites, greens and yellows of 2026-12-04 become the theme's tokens, so they
+   follow the teal card (dark) and the paper (light) and the accent the user picks */
+.step.done .step-num, .session-row.done .step-num { background: var(--btn); color: var(--btn-ink); }
+.session-row.broken .step-num { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent); }
+.session-go .chip.good { background: var(--good-soft); color: var(--good); }
+.steps .help, .steps-right .help, .week-head .help { color: var(--text-2); border-color: var(--line-2); background: transparent; }
+.week-head { color: var(--text-2); }
+.steps .proof.chip { background: var(--card-2); color: var(--text-2); }
+.steps .proof.chip.fell { background: var(--good-soft); color: var(--good); }
+.steps .proof.chip.rose { background: var(--bad-soft); color: var(--bad); }
+.cat-wrap, .session-extra { border-top-color: var(--line); }
+.cat-text span, .cat-more p { color: var(--text-2); }
+.cat-bar { background: var(--line-2); }
+.steps .cat-sources .chip { background: var(--card-2); color: var(--text); border-color: var(--line); }
+.cat-stage { background: var(--card-2); color: var(--text-2); } .cat-stage b { color: var(--text); }
+.cat-stage.done { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.cat-stage.on { background: var(--btn); color: var(--btn-ink); } .cat-stage.on b { color: var(--btn-ink); }
+.toggle:checked, .check:checked { background: var(--btn); border-color: transparent; }
+.toggle:checked::after { background: var(--btn-ink); }
+.check:checked::after { border-color: var(--btn-ink); }
+.pz-move.on { background: var(--btn); color: var(--btn-ink); }
+/* Fewer alignment lines: in Today's top card every row's text starts on one edge (the parts' text edge, 62 px in), the
+   week's dots sit on the parts' numbers' line, and the cat's drawing (its picture has room around it) starts on the
+   card's content edge; its focus ring is drawn inside, so the card's edge never cuts it */
+.session-row { gap: 14px; padding-inline: 14px; }
+.session-row .step-num { margin-inline: 4px; }
+.cat-today { gap: 8px; }
+.cat-today .cat-btn { margin-inline-start: -22px; }
+.cat-today .cat-btn:focus-visible { outline-offset: -2px; }
+@media (max-width: 760px) {
+  .cat-today { gap: 14px; }
+  .cat-today .cat-btn { margin-inline-start: -16px; }
+  .cat-today .cat-big { width: 64px; height: 64px; }
+}
+/* Keep the focus ring: rows that scroll sideways get room for it, and nothing hides it any more */
+.subnav { padding: 4px; margin: -10px -4px 16px; }
+@media (max-width: 980px) { .snav { padding: 4px; margin: -4px; } }
+.ex-table .ex-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cat-btn:focus-visible { outline-color: var(--accent); }
+@media (max-width: 760px) { .tabbar button:focus-visible { outline-offset: -3px; border-radius: 12px; } }
+/* Buttons on one line: a button's words never break (the row wraps instead) */
+.tr-tile, .seg button, .subnav button, .snav button, .tabbar button, .sp-chip, button.chip { white-space: nowrap; }
+/* No thin small text: nothing under 11.5 px, and small gray words are at least semibold */
+.tile small { font-size: 11.5px; }
+.pl-kind, .sc-ply small { font-size: 11.5px; font-weight: 600; }
+.sc-hour-axis, .ex-flag { font-size: 11.5px; }
+html .report .ranked .fig small { font-weight: 500; }
+@media (max-width: 760px) { .tabbar button { font-size: 11.5px; } }
+/* Urgency in words: a line that says what ends and when, not a red badge */
+.steps .urgent { margin: 6px 0 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
+/* Full screens in svh: the phone's toolbars never hide the bottom of a full-height screen */
+.app { min-height: 100svh; }
+.side { height: 100svh; }
+.welcome { margin-top: 8svh; }
+.modal { max-height: 94svh; }
+.wrapped-canvas { height: min(70svh, 760px); }
+.celebrate { width: 100%; height: 100%; }
+/* Tint shadows on color: a shadow under a teal thing is a dark teal, under the board a dark shade of its own squares */
+[data-theme="dark"] .paper, [data-theme="dark"] .today .steps {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 26px 50px -30px color-mix(in srgb, var(--accent-base) 55%, black); }
+.btn.primary:hover { box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--btn) 80%, transparent); }
+.logo { box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--accent-base) 75%, transparent); }
+[data-theme="dark"] { --board-shadow: 0 18px 36px -18px color-mix(in srgb, var(--sq-d) 28%, rgba(0, 0, 0, .9)); }
+[data-theme="light"] { --board-shadow: 0 14px 28px -16px color-mix(in srgb, var(--sq-d) 45%, rgba(14, 22, 30, .5)); }
+/* Hang the quote marks: a rule in quote marks starts on the same edge as the lines under it (dom.js quoted()) */
+.quote-open { margin-inline-start: -.38em; }
+html[lang="ar"] .quote-open { margin-inline-start: -.5em; }
+@supports (hanging-punctuation: first) { .quote-open, html[lang="ar"] .quote-open { margin-inline-start: 0; } .hang { hanging-punctuation: first; } }
+/* Skeleton loader and reveal (main.js, motion.js skeleton()): while a screen draws itself its shape shows; its own
+   cards wait hidden under it and rise in together. Organic shimmer: each bar's light passes a little later and a little
+   slower than the one before it, so the light drifts down the page like light over water, never in lockstep. */
+main.is-loading { position: relative; }
+main.is-loading > :not(.skel) { visibility: hidden; }
+main.is-loading > .skel { position: absolute; inset: 0; padding: inherit; }
+.skel { display: grid; align-content: start; gap: 20px; }
+.skel-head { display: grid; gap: 10px; margin-bottom: 4px; }
+.skel-bar { position: relative; display: block; height: 12px; border-radius: 7px; overflow: hidden; background: color-mix(in srgb, var(--text) 7%, transparent); }
+.skel-bar.small { height: 10px; }
+.skel-bar.h1 { height: 30px; border-radius: 9px; }
+.skel-bar.title { height: 18px; margin-bottom: 4px; }
+.skel-bar.pill { height: 34px; border-radius: 999px; }
+.skel-bar.round { flex: none; width: 44px !important; height: 44px; border-radius: 50%; }
+.skel-gap { display: block; height: 6px; }
+.skel-card { display: grid; align-content: start; gap: 12px; padding: 22px 24px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); }
+.skel-card.hero { min-height: 250px; background: var(--paper); border-color: color-mix(in srgb, var(--accent-base) 32%, transparent); }
+.skel-card.board { aspect-ratio: 1; padding: 0; }
+.skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.skel-row.two { grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 24px; }
+.skel-tabs { display: flex; gap: 6px; }
+.skel-medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 6px; }
+.skel-medals > div { display: flex; align-items: center; gap: 12px; }
+.skel-bar::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) .8%, transparent) 10%, color-mix(in srgb, var(--accent) 2.8%, transparent) 20%,
+    color-mix(in srgb, var(--accent) 6.4%, transparent) 30%, color-mix(in srgb, var(--accent) 12.4%, transparent) 40%, color-mix(in srgb, var(--accent) 20%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 12.4%, transparent) 60%, color-mix(in srgb, var(--accent) 6.4%, transparent) 70%, color-mix(in srgb, var(--accent) 2.8%, transparent) 80%,
+    color-mix(in srgb, var(--accent) .8%, transparent) 90%, transparent);
+  animation: skel-light var(--t, 2.2s) cubic-bezier(.45, .05, .55, .95) var(--d, 0s) infinite; }
+[dir="rtl"] .skel-bar::after { animation-direction: reverse; }
+@keyframes skel-light { to { transform: translateX(100%); } }
+@media (max-width: 760px) {
+  .skel-row, .skel-row.two { grid-template-columns: minmax(0, 1fr); }
+  .skel-row > :nth-child(n+2) { display: none; }
+  .skel-card.hero { min-height: 200px; }
+}
+/* Shimmer text: a soft light passes over the words that say the app is working ("Looking at it…", the bot thinking) */
+.busy-text { background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 36%, var(--text) 50%, var(--muted) 64%, var(--muted) 100%) 100% 0 / 280% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  animation: busy-light 1.9s linear infinite; }
+[dir="rtl"] .busy-text { animation-direction: reverse; }
+@keyframes busy-light { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .busy-text { background: none; color: var(--muted); -webkit-text-fill-color: currentColor; } }
+/* Text reveal: a screen's title rises out of a mask when the screen comes in */
+main.enter h1 { animation: title-reveal .65s var(--ease) backwards; }
+@keyframes title-reveal { from { clip-path: inset(100% 0 0 0); transform: translateY(.35em); opacity: 0; }
+  to { clip-path: inset(-30% -5% -30% -5%); transform: none; opacity: 1; } }
+/* Number pop-in: a number's digits rise in one after another (motion.js popDigits) */
+.pop-num > i { display: inline-block; font-style: normal; animation: digit-in .5s cubic-bezier(.34, 1.4, .64, 1) backwards; }
+@keyframes digit-in { from { opacity: 0; transform: translateY(.42em) scale(.92); filter: blur(2px); } }
+/* ---------------------------------------------------------------- Polish (2026-12-12), the transitions list: small
+   motions that answer what I do. Every entrance below only sets where it comes from, so with "reduce motion" (no
+   animation at all) everything simply is where it ends. */
+/* The check that draws itself (motion.js checkMark): Today's ticks, a right answer, "Done today" */
+.check-draw { width: 1em; height: 1em; flex: none; overflow: visible; vertical-align: -.12em; }
+.check-draw path { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1 2; stroke-dashoffset: 0; animation: check-draw .5s cubic-bezier(.65, 0, .35, 1) .15s backwards; }
+@keyframes check-draw { from { stroke-dashoffset: 1; } }
+.step-num .check-draw { width: 16px; height: 16px; }
+.session-row .step-num .check-draw { width: 14px; height: 14px; }
+.done-mark .check-draw.big { width: 92px; height: 92px; }
+.verdict-check { width: .85em; height: .85em; margin-inline-end: .3em; vertical-align: -.06em; }
+.chip .check-draw { width: 12px; height: 12px; }
+/* Error state shake: a wrong move shakes the puzzle board, a name that isn't found shakes its box */
+.shake-x { animation: shake-x .42s cubic-bezier(.36, .07, .19, .97) both; }
+@keyframes shake-x { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-5px); } 40%, 60% { transform: translateX(5px); } }
+/* Text state swaps: new words rise in where the old ones were (motion.js swapText) */
+.swap-in { display: inline-block; animation: swap-in .3s var(--ease) backwards; }
+@keyframes swap-in { from { opacity: 0; transform: translateY(.5em); filter: blur(2px); } }
+/* Icons and the icon swap: the copy icon turns into a check for a moment */
+.ico { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; }
+.ico svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ico-in { animation: ico-in .32s cubic-bezier(.34, 1.56, .64, 1) backwards; }
+@keyframes ico-in { from { opacity: 0; transform: scale(.4) rotate(-40deg); } }
+/* Toast open/close: it rises in, new words swap in place, and it sinks away */
+.toast { animation: toast-in .32s var(--ease) backwards; }
+.toast.again { animation: toast-swap .26s var(--ease) backwards; }
+.toast.out { animation: toast-out .22s ease-in forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } }
+@keyframes toast-swap { from { opacity: .5; transform: translate(-50%, 5px); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 10px) scale(.97); } }
+/* Dropdown menu morph: the "?" box grows out of its button, a <details> opens to its height, the cat's panel unfolds */
+.pop { animation: pop-grow .2s var(--ease) backwards; }
+@keyframes pop-grow { from { opacity: 0; transform: scale(.94); } }
+details { interpolate-size: allow-keywords; }
+details::details-content { block-size: 0; overflow: clip; overflow-clip-margin: 6px; transition: block-size .3s var(--ease), content-visibility .3s allow-discrete; }
+details[open]::details-content { block-size: auto; }
+.cat-more:not([hidden]) { transform-origin: top; animation: menu-open .26s var(--ease) backwards; }
+@keyframes menu-open { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
+/* Gooey plus reveal (without the goo, which smears the tabs' words): More's + turns into a × and the other tabs grow
+   out of it one after another (sections.js) */
+.subnav-more { display: inline-flex; align-items: center; gap: 7px; }
+.more-plus { position: relative; width: 10px; height: 10px; flex: none; transition: transform .3s var(--ease); }
+.more-plus::before, .more-plus::after { content: ""; position: absolute; inset: 4px 0; border-radius: 2px; background: currentColor; }
+.more-plus::after { transform: rotate(90deg); }
+.subnav-more[aria-expanded="true"] .more-plus { transform: rotate(135deg); }
+.subnav { --tab-from: 12px; }
+[dir="rtl"] .subnav { --tab-from: -12px; }
+.subnav .tab-in { animation: tab-in .34s var(--ease) backwards; }
+@keyframes tab-in { from { opacity: 0; transform: translateX(var(--tab-from)) scale(.9); filter: blur(3px); } }
+/* Card stack hover: Today's next puzzle sits on the ones after it; they fan out a little under the mouse */
+.mini.pz-stack { isolation: isolate; }
+.mini.pz-stack::before, .mini.pz-stack::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 10px;
+  background: color-mix(in srgb, var(--sq-d) 50%, var(--card-2)); box-shadow: var(--board-shadow); transition: transform .35s var(--ease); }
+.mini.pz-stack::before { transform: translate(4px, 4px) rotate(2deg); opacity: .6; }
+.mini.pz-stack::after { transform: translate(8px, 8px) rotate(4deg); opacity: .32; }
+.mini.pz-stack .board { transition: transform .35s var(--ease); }
+@media (hover: hover) {
+  .pz:hover .mini.pz-stack::before { transform: translate(7px, 3px) rotate(3deg); }
+  .pz:hover .mini.pz-stack::after { transform: translate(12px, 6px) rotate(6deg); }
+  .pz:hover .mini.pz-stack .board { transform: translateY(-3px) rotate(-1deg); }
+}
+/* Avatar group hover: the medals I have, overlapping in the Milestones card's head, spread out under the mouse */
+.milestones .card-head { align-items: center; }
+.ms-group { display: flex; align-items: center; flex: none; padding-inline-start: 12px; }
+.ms-group .ms-medal { width: 38px; height: 38px; font-size: 11.5px; margin-inline-start: -12px; box-shadow: 0 0 0 3px var(--card);
+  transition: margin .3s var(--ease), transform .3s var(--ease); }
+.ms-group .ms-more { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+@media (hover: hover) {
+  .ms-group:hover .ms-medal { margin-inline-start: 4px; }
+  .ms-group .ms-medal:hover { transform: translateY(-3px); }
+}
+/* Like button: "Learn it" is the like here; the chosen opening's heart pops once, with a ring */
+.chip.liked .ico { width: 13px; height: 13px; }
+.chip.liked .ico svg path { fill: currentColor; stroke: none; }
+.like-pop { position: relative; }
+.like-pop .ico { animation: like-pop .6s cubic-bezier(.34, 1.56, .64, 1) backwards; }
+.like-pop::after { content: ""; position: absolute; top: 50%; inset-inline-start: 16.5px; width: 22px; height: 22px; margin: -11px -11px 0;
+  border-radius: 50%; border: 2px solid currentColor; opacity: 0; pointer-events: none; animation: like-ring .6s ease-out; }
+@keyframes like-pop { 0% { transform: scale(0); } 50% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes like-ring { 0% { opacity: .7; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.6); } }
+/* "Learn more" hover: a link's underline rises into place; links that go somewhere get an arrow that leans forward */
+.link { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 6px;
+  transition: text-decoration-color .25s var(--ease), text-underline-offset .25s var(--ease); }
+.link:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 3px; }
+.three-game::after, .tr-foot .link::after { content: "\2192"; display: inline-block; margin-inline-start: .35em; transition: transform .25s var(--ease); }
+[dir="rtl"] .three-game::after, [dir="rtl"] .tr-foot .link::after { content: "\2190"; }
+.three-game:hover::after, .tr-foot .link:hover::after { transform: translateX(3px); }
+[dir="rtl"] .three-game:hover::after, [dir="rtl"] .tr-foot .link:hover::after { transform: translateX(-3px); }
+/* Checkbox check: a switch that turns on draws a small check in its knob */
+.toggle::before { content: ""; position: absolute; z-index: 1; top: 6px; left: 24px; width: 10px; height: 10px; opacity: 0; background: var(--btn);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7' fill='none' stroke='black' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7' fill='none' stroke='black' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.toggle:checked::before { opacity: 1; animation: toggle-check .3s var(--ease) .14s backwards; }
+@keyframes toggle-check { from { clip-path: inset(0 100% 0 0); } }
+/* 3D tilt: the style card leans toward the mouse, with a soft light where the mouse is (motion.js tilt) */
+.tilt-3d { position: relative; border-radius: 16px; transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .6s var(--ease); }
+.tilt-3d.tilting { transition-duration: .1s; }
+.tilt-3d::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .4s var(--ease);
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .16), transparent 55%); }
+.tilt-3d.tilting::after { opacity: 1; }
+.sc-tilt { box-shadow: 0 30px 60px -20px color-mix(in srgb, var(--accent-base) 30%, rgba(0, 0, 0, .85)); }
+.sc-tilt .sc-canvas { display: block; box-shadow: none; }
+/* Input clear with dissolve: the scout's name box has a ×; its letters drift apart and fade */
+.clear-box { position: relative; display: flex; flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.clear-box .input { flex: 1; max-width: none; padding-inline-end: 34px; }
+.clear-x { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px;
+  padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font: 600 17px/1 var(--font); cursor: pointer; }
+.clear-x:hover { color: var(--text); background: var(--raise); }
+.dissolve { position: absolute; inset: 0; display: flex; align-items: center; border-style: solid; border-color: transparent; pointer-events: none;
+  white-space: pre; overflow: hidden; color: var(--text); }
+.dissolve i { display: inline-block; font-style: normal; animation: dissolve .55s ease-in forwards; }
+@keyframes dissolve { to { opacity: 0; transform: translate(var(--dx, 0), var(--dy, -6px)) scale(.8); filter: blur(4px); } }
+.input::placeholder { transition: opacity .3s ease .3s; }
+.input.clearing::placeholder { opacity: 0; transition: none; }
+/* All shades the same hue, the last place: "My chess days" in the accent's shades instead of the old bright cyan */
+.days-grid rect.lv1 { fill: color-mix(in srgb, var(--accent) 28%, transparent); } .days-grid rect.lv2 { fill: color-mix(in srgb, var(--accent) 50%, transparent); }
+.days-grid rect.lv3 { fill: color-mix(in srgb, var(--accent) 75%, transparent); } .days-grid rect.lv4 { fill: var(--accent); }
+.days-legend i.lv1 { background: color-mix(in srgb, var(--accent) 28%, transparent); } .days-legend i.lv2 { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+.days-legend i.lv3 { background: color-mix(in srgb, var(--accent) 75%, transparent); } .days-legend i.lv4 { background: var(--accent); }

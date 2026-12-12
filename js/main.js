@@ -5,7 +5,8 @@
 import * as api from "./api.js";
 import { $, ago, duration, el, hidePop, n, toast } from "./dom.js";
 import { loadText, t, T } from "./i18n.js";
-import { applyLook } from "./look.js";
+import { applyLook, look } from "./look.js";
+import { popNumbers, shake, skeleton } from "./motion.js";
 
 const ICONS = {
   today: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>',
@@ -68,6 +69,7 @@ function setCount(count) {
     if (!badge) continue;
     badge.hidden = !count;
     badge.textContent = count;
+    badge.title = count ? `${count} ${t("today.count")}` : "";  // the number in words too (2026-12-12)
   }
 }
 
@@ -78,6 +80,28 @@ function readHash() {
 
 // A new screen's cards come in with a short rise (app.css, main.enter); only right after a screen change, so a card
 // redrawn later (a progress bar, a puzzle's next position) doesn't move again.
+// While a screen draws itself (its numbers, Chart.js, a puzzle state), a skeleton of its shape shows after 120 ms; the
+// screen's own cards wait hidden under it and rise in together when it is done (polish 2026-12-12). A screen that
+// waits for something slow shows what it has after 1.5 s, as before.
+function showSkeleton(main, screen, ticket) {
+  const skel = skeleton(screen, t("app.loading"));
+  skel.hidden = true;
+  skel.ticket = ticket;
+  skel.timers = [setTimeout(() => { skel.hidden = false; }, 120), setTimeout(() => reveal(main, skel), 1500)];
+  main.classList.add("is-loading");
+  main.prepend(skel);
+  return skel;
+}
+
+function reveal(main, skel) {
+  skel.timers.forEach(clearTimeout);
+  if (skel.done || skel.ticket !== routing) return;  // done already, or another screen is on its way
+  skel.done = true;
+  skel.remove();
+  main.classList.remove("is-loading");
+  enter(main);
+}
+
 let entering = 0;
 function enter(main) {
   main.classList.remove("enter");
@@ -106,6 +130,7 @@ async function route() {
   }
   const main = $("#main");
   ctx.busyScreen = false;
+  let skel = null;
   try {
     const module = await LOADERS[screen]();
     if (ticket !== routing) return;
@@ -113,14 +138,21 @@ async function route() {
     ctx.screen = module;
     main.replaceChildren();
     window.scrollTo(0, 0);
-    enter(main);
+    skel = showSkeleton(main, screen, ticket);
     (await import("./screens/session.js")).runBar(ctx, main, screen, sub);  // trainer step 31: before a slow screen
     await module.render(main, ctx, sub);
+    if (ticket === routing) {
+      reveal(main, skel);
+      popNumbers(main);
+    }
     if (ticket === routing) import("./proof.js").then((P) => P.mount(ctx, main, screen, sub)).catch(() => {});  // step 31
     if (ctx.afterRender) { const after = ctx.afterRender; ctx.afterRender = null; requestAnimationFrame(after); }
   } catch (error) {
     console.error(error);
     main.replaceChildren(el("div", "card", el("h2", null, t("app.error", { message: error.message }))));
+  } finally {
+    if (skel) skel.timers.forEach(clearTimeout);
+    if (ticket === routing) main.classList.remove("is-loading");
   }
 }
 
@@ -237,7 +269,7 @@ function welcome() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     button.disabled = true;
-    msg.className = "msg";
+    msg.className = "msg busy-text";
     msg.textContent = t("welcome.checking");
     try {
       const found = await api.post("/api/check-user", { username: user.value });
@@ -251,6 +283,7 @@ function welcome() {
     } catch (error) {
       msg.className = "msg bad";
       msg.textContent = error.message;
+      shake(user);
       button.disabled = false;
     }
   });
@@ -270,11 +303,36 @@ async function start() {
     window.addEventListener("hashchange", route);
   }
   $("#brand-user").textContent = ctx.state.settings.username || (ctx.data && ctx.data.player) || "";
+  drawMe();
   drawSync();
   route();
   if (!api.PHONE) poll();
   // The puzzles left today, on the Today button (without opening Today).
   import("./screens/today.js").then((m) => m.countToday(ctx)).then(setCount).catch(() => {});
+}
+
+// 2026-12-12: my card in the sidebar: the cat at its stage, my name, my days in a row and my main rating. A click opens
+// my style card (stylecard.js). Laptop only (the phone has a tab bar).
+async function drawMe() {
+  if (api.PHONE || !ctx.data) return;
+  let box = $("#me-card");
+  if (!box) {
+    box = el("button", { id: "me-card", class: "me-card", type: "button", title: t("style_card.open") });
+    $("#nav-list").after(box);
+    box.addEventListener("click", async () => (await import("./stylecard.js")).open(ctx.data));
+  }
+  const r = ctx.data.ratings || {}, story = r.story || {};
+  const tc = Object.keys(story).sort((a, b) => (story[b].games || 0) - (story[a].games || 0))[0];
+  const rating = tc ? `${t("scopes." + tc)} ${n((r.current || {})[tc])}` : "";
+  const cat = await import("./cat.js");
+  const face = look().cat ? cat.face(0) : null;
+  const line = el("span", null, rating);
+  box.replaceChildren(...(face ? [face.el] : []), el("div", null, el("b", null, ctx.data.player || ""), line));
+  try {
+    const info = cat.xpInfo(await api.puzzleState(), await cat.laptopXp(ctx));
+    if (face) face.stage(info.stage);
+    if (info.streak > 1) line.textContent = t("style_card.streak", { n: info.streak }) + (rating ? " · " + rating : "");
+  } catch (error) { /* the rating alone */ }
 }
 
 async function boot() {

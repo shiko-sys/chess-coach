@@ -15,6 +15,7 @@ import { loadCharts, scopeOf, scopeSwitch, showSections, subnav } from "../secti
 import { drawWrapped } from "../wrapped.js";
 import * as SK from "./skills.js";
 import { daysCard } from "../days.js";
+import { popNumbers } from "../motion.js";
 
 const SUBS = ["ratings", "skills", "trends", "compare", "coach", "puzzles", "wrapped"];
 let ctx = null;
@@ -62,8 +63,8 @@ export async function render(main, context, sub) {
 
 // 2026-12-12: calm medals (milestones.js): reached ones with their day, the next ones with how far to go.
 function milestonesCard(context) {
-  const card = el("article", "card milestones", el("div", "card-head", el("div", null, el("h2", null, t("milestones.title")),
-    el("p", "sub", t("milestones.sub")))));
+  const head = el("div", "card-head", el("div", null, el("h2", null, t("milestones.title")), el("p", "sub", t("milestones.sub"))));
+  const card = el("article", "card milestones", head);
   const grid = el("div", "ms-grid");
   card.append(grid);
   (async () => {
@@ -81,6 +82,18 @@ function milestonesCard(context) {
       return el("div", "ms" + (m.day ? " got" : ""), medal, el("div", null, el("b", null, title), el("span", null, sub), bar));
     }));
     if (!list.length) card.hidden = true;
+    // polish 2026-12-12: the medals I have, overlapping like a group of faces; they spread out under the mouse
+    const got = list.filter((m) => m.day);
+    if (got.length > 1) {
+      const group = el("div", { class: "ms-group", "aria-hidden": "true" },
+        ...got.slice(0, 5).map((m, i) => {
+          const row = grid.children[list.indexOf(m)];
+          return el("span", { class: "ms-medal got", title: row.querySelector("b").textContent, style: { zIndex: 10 - i } }, row.querySelector(".ms-medal").textContent);
+        }),
+        got.length > 5 ? el("span", "ms-more", "+" + (got.length - 5)) : null);
+      head.append(group);
+    }
+    popNumbers(card);
   })();
   return card;
 }

@@ -9,6 +9,7 @@ import { Board } from "../board.js";
 import { play as playSound, SOUND_PACKS } from "../sound.js";
 import { updatePanel } from "../update.js";
 import { PARTY_STREAK, SLEEPY_DAYS } from "../cat.js";
+import { shake } from "../motion.js";
 
 const PAGES = api.PHONE ? ["look", "language", "licenses"] : ["look", "account", "analysis", "bot", "data", "phone", "language", "licenses"];
 const DEPTHS = [["fast", 100_000], ["normal", 200_000], ["deep", 500_000], ["max", 1_000_000]];
@@ -198,7 +199,7 @@ function accountPage(body) {
   const check = el("button", { class: "btn small", type: "button" }, t("settings.account.check"));
   let found = null;
   check.addEventListener("click", async () => {
-    msg.className = "msg";
+    msg.className = "msg busy-text";
     msg.textContent = t("welcome.checking");
     use.hidden = true;
     try {
@@ -212,6 +213,7 @@ function accountPage(body) {
     } catch (error) {
       msg.className = "msg bad";
       msg.textContent = error.message;
+      shake(input);
     }
   });
   use.addEventListener("click", async () => {

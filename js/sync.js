@@ -8,6 +8,7 @@
 
 import { el, toast } from "./dom.js";
 import { t } from "./i18n.js";
+import { iconButton, swapIcon } from "./motion.js";
 
 const PART = 480;     // characters per code: small enough for a laptop webcam to read off a phone screen
 const SHOW_MS = 900;  // how long each code stays on the phone
@@ -89,9 +90,9 @@ export async function showCodes(payload) {
     return qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
   });
   const box = el("div", "qr-box"), count = el("p", "pz-note");
-  const copy = el("button", { class: "btn", type: "button" }, t("psync.copy"));
+  const copy = iconButton("copy", t("psync.copy"), { class: "btn" });
   copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText("CC1:" + text); toast(t("psync.copied")); } catch (e) { toast(e.message, true); }
+    try { await navigator.clipboard.writeText("CC1:" + text); toast(t("psync.copied")); swapIcon(copy, "check"); } catch (e) { toast(e.message, true); }
   });
   const answers = payload.l.length;
   const { back } = modal(t("psync.send_title"), el("p", null, t("psync.send_hint", { n: answers })), box, count,

@@ -331,7 +331,7 @@ async function drawGame(box) {
     const tryButton = el("button", { class: "btn small", type: "button", onclick: () => startTry(k) }, t("review.try.button"));
     const whyButton = el("button", { class: "btn small", type: "button", onclick: async () => {
       whyButton.disabled = true;
-      why.replaceChildren(el("p", "note", t("review.why.loading")));
+      why.replaceChildren(el("p", "note busy-text", t("review.why.loading")));
       try {
         const facts = await api.get(`/api/why?id=${g.id}&ply=${m.ply}`);
         // phase 11: a short lesson in words; a click on one of its moves shows it on this board (the game's own
@@ -355,8 +355,10 @@ async function drawGame(box) {
     board.enable(pos.legal.map(([u]) => u), async (uci) => {
       board.disable();
       say.textContent = t("review.try.thinking");
+      say.classList.add("busy-text");
       try {
         const v = await api.post("/api/judge", { id: g.id, ply: m.ply, uci });
+        say.classList.remove("busy-text");
         if (!trying || trying.k !== k) return;
         const loss = n(Math.round(v.loss));
         const key = v.same ? "same" : v.good ? "good" : v.better ? "better" : "worse";
@@ -365,6 +367,7 @@ async function drawGame(box) {
           el("button", { class: "btn small", type: "button", onclick: () => startTry(k) }, t("review.try.again")),
           el("button", { class: "btn small", type: "button", onclick: () => step(k + 1) }, t("review.try.answer"))));
       } catch (error) {
+        say.classList.remove("busy-text");
         say.textContent = error.message;
       }
     });

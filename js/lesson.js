@@ -5,7 +5,7 @@
 // threat, why my move fails, the right idea, a rule for next time), each line's moves in words with the SAN small
 // beside, and a click on a move shows the position before it on the board with the move as an arrow.
 
-import { el } from "./dom.js";
+import { el, quoted } from "./dom.js";
 import { fill, isRtl, t, T } from "./i18n.js";
 import { apply, placement, position } from "./puzzles.js";
 
@@ -331,7 +331,9 @@ export function lessonBox(parts, { onShow = null, title = true } = {}) {
   for (const part of parts.filter(Boolean)) {
     const head = el("h4", null, el("span", { class: "lesson-ico", "aria-hidden": "true" }, PART_ICONS[part.key] || ""), t("lesson.parts." + part.title));
     const sec = el("section", "lesson-part lesson-" + part.key, head);
-    for (const line of part.text || []) if (line) sec.append(el("p", null, line));
+    const lines = (part.text || []).filter(Boolean);
+    lines.forEach((line, i) => sec.append(part.key === "rule" && i === lines.length - 1  // the rule itself, in quote marks
+      ? el("p", "hang", ...quoted(line)) : el("p", null, line)));
     if (part.steps && part.steps.length) sec.append(stepList(part, onShow));
     box.append(sec);
   }

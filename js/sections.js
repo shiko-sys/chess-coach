@@ -6,25 +6,33 @@ import { pieceUrl } from "./look.js";
 import { createReport, MARKUP } from "./report.js";
 import { el, helpButton, openingNode } from "./dom.js";
 import { english, factText, has, reportLocale, t, T } from "./i18n.js";
+import { swapText } from "./motion.js";
 
 let chartsReady = null;
 let made = null;
 let madeFor = null;
 
 // The tabs of Review and Progress: the main ones, the rest behind "More" ("too many tabs", the user on 2026-12-04).
-// The page you are on always shows; "More" opens the others in the same row.
+// The page you are on always shows; "More" opens the others in the same row: its + turns into a × and the tabs grow
+// out of it one after another (polish 2026-12-12).
 export function subnav(label, ids, main, page, textOf, go) {
   const tab = (id) => el("button", { type: "button", "aria-current": id === page ? "page" : null, onclick: () => go(id) }, textOf(id));
   const nav = el("nav", { class: "subnav", "aria-label": label }, ...ids.filter((id) => main.includes(id) || id === page).map(tab));
   const rest = ids.filter((id) => !main.includes(id) && id !== page).map(tab);
   if (rest.length) {
     rest.forEach((b) => { b.hidden = true; });
-    const more = el("button", { type: "button", class: "subnav-more", "aria-expanded": "false" }, t("app.more_tabs", { n: rest.length }));
+    const words = el("span", null, t("app.more_tabs", { n: rest.length }));
+    const more = el("button", { type: "button", class: "subnav-more", "aria-expanded": "false" },
+      el("span", { class: "more-plus", "aria-hidden": "true" }), words);
     more.addEventListener("click", () => {
       const show = rest[0].hidden;
-      rest.forEach((b) => { b.hidden = !show; });
+      rest.forEach((b, i) => {
+        b.hidden = !show;
+        b.classList.remove("tab-in");
+        if (show) { void b.offsetWidth; b.style.animationDelay = (rest.length - 1 - i) * 40 + "ms"; b.classList.add("tab-in"); }
+      });
       more.setAttribute("aria-expanded", String(show));
-      more.textContent = show ? t("app.fewer_tabs") : t("app.more_tabs", { n: rest.length });
+      swapText(words, show ? t("app.fewer_tabs") : t("app.more_tabs", { n: rest.length }));
     });
     nav.append(...rest, more);
   }

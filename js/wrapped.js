@@ -353,7 +353,7 @@ async function base64Of(blob) {
   return btoa(text);
 }
 
-async function saveFiles(files, year) {
+export async function saveFiles(files, year) {
   if (!api.PHONE) {
     for (const f of files) await api.post("/api/wrapped/save", { name: f.name, data: await base64Of(f.blob) });
     toast(t("wrapped.saved"));

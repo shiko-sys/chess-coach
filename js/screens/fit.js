@@ -7,6 +7,7 @@
 import * as api from "../api.js";
 import { el, helpButton, n, pct, toast } from "../dom.js";
 import { t } from "../i18n.js";
+import { icon } from "../motion.js";
 
 const GROUPS = ["e4", "d4", "white"];
 const PARENT = { e4: ["black", ["e2e4"]], d4: ["black", ["d2d4"]], white: ["white", []] };  // as opening_fit.PARENTS
@@ -38,6 +39,7 @@ export async function sync(ctx) {
 
 const score = (x) => (x == null ? "–" : pct(x, 1));
 const name = (id) => t("fit.names." + id);
+let justChosen = null;  // the opening just picked: its heart pops once (polish 2026-12-12)
 
 export function draw(box, ctx, show) {
   const F = ctx.data.opening_fit;
@@ -91,6 +93,10 @@ function pickBox(F, group, ctx, box, show) {
 
 function actions(F, group, id, chosen, ctx, box, show) {
   const row = el("div", "pz-actions");
+  if (!api.PHONE && chosen) {  // the chosen one says so, with a heart that pops right after the click
+    row.append(el("span", "chip good liked" + (justChosen === id ? " like-pop" : ""), icon("heart"), t("fit.learning")));
+    if (justChosen === id) justChosen = null;
+  }
   if (!api.PHONE) {
     row.append(el("button", { class: "btn small" + (chosen ? "" : " primary"), type: "button", onclick: () => choose(F, group, chosen ? null : id, ctx, box, show) },
       t(chosen ? "fit.stop" : "fit.learn")));
@@ -107,6 +113,7 @@ async function choose(F, group, id, ctx, box, show) {
     puzzles.repertoire = mergeCards(puzzles.repertoire, group, answer.cards);
     ctx.data.repertoire_choices = { ...(ctx.data.repertoire_choices || {}) };  // Today's puzzles are made again
     toast(id ? t("fit.chosen", { name: name(id), n: n(answer.cards.length) }) : t("fit.stopped"));
+    justChosen = id;
     draw(box, ctx, show);
   } catch (error) { toast(error.message, true); }
 }

@@ -7,6 +7,7 @@
 import * as api from "../api.js";
 import { duration, el, fmtDate, helpButton, n, toast } from "../dom.js";
 import { has, openingAr, t } from "../i18n.js";
+import { inputWithClear, shake, swapText } from "../motion.js";
 
 let ctx = null, box = null, poll = 0, shown = null, lastState = null;
 
@@ -51,13 +52,13 @@ function startCard(st) {
   const input = el("input", { class: "input", type: "text", placeholder: t("scout.placeholder"), autocomplete: "off", spellcheck: "false",
     maxlength: "40", "aria-label": t("scout.placeholder") });
   const go = el("button", { class: "btn primary", type: "submit", disabled: job.running || null }, t("scout.go"));
-  const form = el("form", "sc-form", input, go);
+  const form = el("form", "sc-form", inputWithClear(input, t("scout.clear")), go);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const user = input.value.trim();
     if (!user) return;
     go.disabled = true;
-    go.textContent = t("scout.checking");
+    swapText(go, t("scout.checking"));
     try {
       await api.post("/api/scout/start", { username: user });
       shown = user;
@@ -65,8 +66,9 @@ function startCard(st) {
       refresh();
     } catch (error) {
       toast(error.message, true);
+      shake(input);
       go.disabled = false;
-      go.textContent = t("scout.go");
+      swapText(go, t("scout.go"));
     }
   });
   const card = el("article", "card sc-start",

@@ -10,6 +10,7 @@ import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
 import { el, fixed, helpButton, n, toast } from "../dom.js";
 import { t } from "../i18n.js";
+import { swapText } from "../motion.js";
 import { Board, START_FEN } from "../board.js";
 import { apply, bestLine, finishLine, numbered, placement, SPRINT, sprintPick, sprintStart, startPuzzle } from "../puzzles.js";
 import { look, SPEEDS } from "../look.js";
@@ -117,7 +118,7 @@ async function start(button) {
   const rating = trainer.rating().r;
   let set = null;
   button.disabled = true;
-  button.textContent = t("sprint.loading");
+  swapText(button, t("sprint.loading"));
   if (api.PHONE) set = ctx.data.sprint;
   else {
     const puzzles = ctx.data.puzzles || {};  // this week's sets stay for Today

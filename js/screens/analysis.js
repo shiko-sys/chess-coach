@@ -12,6 +12,7 @@ import { el, helpButton, n, pct, toast, toggle } from "../dom.js";
 import { has, t } from "../i18n.js";
 import { Board, START_FEN } from "../board.js";
 import { scopeOf } from "../sections.js";
+import { iconButton, swapIcon } from "../motion.js";
 
 const ROWS = 12;        // explorer rows shown
 const POLL_MS = 400;    // how often Stockfish's lines are read while it thinks
@@ -96,7 +97,8 @@ function nav() {
     b("⏮", t("review.start"), () => visit(0)), b("◀", t("review.prev"), back), b("▶", t("review.next"), forward),
     b("⏭", t("review.end"), end), b(t("analysis.flip"), t("analysis.flip"), flip),
     b(t("analysis.delete"), t("analysis.delete_title"), removeHere),
-    b(t("analysis.copy_fen"), t("analysis.copy_fen"), copyFen), b(t("analysis.copy_pgn"), t("analysis.copy_pgn"), copyPgn));
+    iconButton("copy", t("analysis.copy_fen"), { class: "btn small", onclick: (e) => copyFen(e.currentTarget) }),
+    iconButton("copy", t("analysis.copy_pgn"), { class: "btn small", onclick: (e) => copyPgn(e.currentTarget) }));
 }
 
 // ---------------------------------------------------------------- the tree
@@ -218,23 +220,24 @@ function removeHere() {
   visit(map.get(parent));
 }
 
-async function copy(text, done) {
+async function copy(text, done, button = null) {
   try {
     await navigator.clipboard.writeText(text);
     toast(done);
+    if (button) swapIcon(button, "check");  // the copy icon turns into a check for a moment
   } catch (e) {
     toast(e.message || String(e), true);
   }
 }
 
-function copyFen() {
-  copy(tree.nodes[tree.at].fen, t("analysis.copied_fen"));
+function copyFen(button) {
+  copy(tree.nodes[tree.at].fen, t("analysis.copied_fen"), button);
 }
 
-async function copyPgn() {
+async function copyPgn(button) {
   try {
     const r = await api.post("/api/analysis/pgn", { fen: tree.nodes[0].fen, nodes: tree.nodes.slice(1).map((m) => [m.uci, m.parent]) });
-    copy(r.pgn, t("analysis.copied_pgn"));
+    copy(r.pgn, t("analysis.copied_pgn"), button);
   } catch (e) {
     toast(e.message || String(e), true);
   }
@@ -321,7 +324,7 @@ function drawLines(r, node) {
   if (!ui) return;
   const over = node && node.pos && node.pos.over;
   if (!tree.engine || over || !r || !r.lines.length) {
-    ui.lines.replaceChildren(el("p", "pz-note", t(!tree.engine ? "analysis.engine_off" : over ? "analysis.no_lines" : "analysis.thinking")));
+    ui.lines.replaceChildren(el("p", "pz-note" + (tree.engine && !over ? " busy-text" : ""), t(!tree.engine ? "analysis.engine_off" : over ? "analysis.no_lines" : "analysis.thinking")));
     ui.meta.textContent = "";
     setBar(null);
     if (board) setArrow(null);

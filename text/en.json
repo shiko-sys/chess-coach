@@ -849,7 +849,8 @@
       "again": "Again",
       "deep": "Think deep",
       "deep_sub": "One long line from your games, played in your head",
-      "deep_due": "{n} to try again, then a new one"
+      "deep_due": "{n} to try again, then a new one",
+      "streak_risk": "Your {n} days in a row end at midnight. One puzzle today keeps them going."
     },
     "plan": "Today's plan",
     "plan_sub": "From your coach's weekly plan · {day}",
@@ -2266,7 +2267,8 @@
     "end_mine": "← your repertoire ends here",
     "end_theirs": "← they rarely get further",
     "end_deep": "",
-    "lines_note": "Bold: your repertoire's move (✓ = the fix you chose); the rest: their most played moves, with how often they play them there."
+    "lines_note": "Bold: your repertoire's move (✓ = the fix you chose); the rest: their most played moves, with how often they play them there.",
+    "clear": "Clear the name"
   },
   "cat": {
     "stages": [
@@ -2877,5 +2879,27 @@
     "ladder": "Beat Maia {n}",
     "session": "A whole Today's 20 minutes",
     "to_go": "{have} of {need}"
+  },
+  "style_card": {
+    "kicker": "Chess style card",
+    "open": "My style card",
+    "streak": "{n} days in a row",
+    "styles": {
+      "long": "Long-game player",
+      "fast": "Fast attacker",
+      "balanced": "Balanced player"
+    },
+    "style_says": {
+      "long": "You get stronger the longer the game goes: keep it going, and your clock and your endgames do the rest.",
+      "fast": "You win early more often than players at your level: your attacks land.",
+      "balanced": "No part of the game stands out yet: a steady all-round player."
+    },
+    "long": "Your score in long games (move 40+)",
+    "early": "Lost before move 25",
+    "level": "level:",
+    "ratings": "Ratings",
+    "footer": "Chess Coach · {date}",
+    "save": "Save as picture",
+    "close": "Close"
   }
 }

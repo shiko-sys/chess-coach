@@ -179,7 +179,11 @@ export class Board {
         }
       }
     }
-    for (const a of arrows || []) svg.append(this.arrow(a));
+    if (arrows && arrows.length) {  // one group that fades as a whole: where two arrows cross, no darker spot (2026-12-12)
+      const group = svgEl("g", { class: "arrows" });
+      for (const a of arrows) group.append(this.arrow(a));
+      svg.append(group);
+    }
     if (this.legal) this.listen(svg);
     this.svg = svg;
     const extra = this.promo ? [this.promoLayer()] : [];

@@ -92,7 +92,7 @@ export function milestones({ data, puzzles = null, ladder = null, runs = null })
     const full = runs.filter((r) => r && r.parts && r.parts.length).map((r) => dayOf(new Date(r.start).toISOString())).sort();
     out.push({ key: "session", vars: {}, day: full[0] || null, have: full.length ? 1 : 0, need: 1 });
   }
-  const done = out.filter((m) => m.day).sort((a, b) => (a.day < b.day ? 1 : -1));
+  const done = out.filter((m) => m.day).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));  // ties keep their order
   const next = out.filter((m) => !m.day).sort((a, b) => b.have / b.need - a.have / a.need);
   return [...done, ...next];
 }

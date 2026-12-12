@@ -487,7 +487,7 @@ function drawCoach() {
           onclick: () => { c.pending.why = !c.pending.why; draw(false); } }, t(c.pending.why ? "play.coach.why_hide" : "play.coach.why")) : null));
     if (lesson.length) out.push(lessonBox(lesson, { title: false }));
   } else if (c && c.checking) {
-    out.push(el("p", "note", t("play.coach.checking")));
+    out.push(el("p", "note busy-text", t("play.coach.checking")));
   } else if (coachOn() && S.to_move === "user") {
     if (c && c.threat && c.threat.ply === S.moves.length) out.push(lessonBox(threatLesson(c.threat), { title: false }));
     else out.push(el("button", { class: "btn", type: "button", disabled: busy || null, onclick: askThreat }, t("play.coach.threat")));
@@ -529,6 +529,7 @@ function draw(animate) {
   if (!parts || !board) return;
   ctx.busyScreen = Boolean(S && !S.over);
   parts.status.textContent = statusText();
+  parts.status.classList.toggle("busy-text", Boolean(S && !S.over && S.to_move !== "user"));  // the bot thinks (2026-12-12)
   parts.newButton.disabled = busy || !info;
   parts.endButton.disabled = busy || !S || Boolean(S.over);
   const playing = Boolean(S && !S.over);

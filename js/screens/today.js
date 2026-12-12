@@ -3,7 +3,7 @@
 
 import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
-import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, svgEl, toast, toggle } from "../dom.js";
+import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, quoted, svgEl, toast, toggle } from "../dom.js";
 import { has, locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { didToday } from "../daily.js";
@@ -24,6 +24,7 @@ import { loadProof } from "../proof.js";
 import * as SS from "./session.js";
 import { trainerOf } from "./skills.js";
 import { ruleKey, threeThings, titleKey, trend } from "../three.js";
+import { checkMark, shake, swapText } from "../motion.js";
 
 let ctx = null;
 let trainer = null;
@@ -107,14 +108,16 @@ function greeting() {
 function headerRight() {
   if (api.PHONE) return el("div", "top-right", el("span", "status", el("i", "dot-ok"), t("sync.last", { when: ago(ctx.data.generated) })));
   const button = el("button", { class: "btn", type: "button" }, t("update.now"));
-  const status = el("span", "status");
+  const dot = el("i"), words = el("span");
+  const status = el("span", "status", dot, words);
   const draw = (state) => {
     const u = state.update || {};
     button.disabled = Boolean(u.running);
-    button.textContent = u.running ? t("update.running") : t("update.now");
+    swapText(button, u.running ? t("update.running") : t("update.now"));  // the words swap in place (2026-12-12)
     const finished = u.finished || ctx.data.generated;
-    status.replaceChildren(el("i", u.running ? "dot-run" : u.state === "failed" ? "dot-bad" : "dot-ok"),
-      u.running ? t("update.steps." + (u.key || "start")) : t("sync.last", { when: ago(finished) }));
+    dot.className = u.running ? "dot-run" : u.state === "failed" ? "dot-bad" : "dot-ok";
+    words.className = u.running ? "busy-text" : "";  // kept between polls, so its light keeps passing
+    words.textContent = u.running ? t("update.steps." + (u.key || "start")) : t("sync.last", { when: ago(finished) });
   };
   button.addEventListener("click", async () => {
     button.disabled = true;
@@ -162,12 +165,12 @@ function stepsCard() {
     api.PHONE ? null : extraStep("play", Boolean(did.played), () => ctx.go("play")),
     extraStep("review", Boolean(did.reviewed), () => ctx.go("review", api.PHONE ? "mistakes" : "games")),
   ].filter(Boolean);
-  return SS.card(ctx, { trainer, deepState, log: sessionLog, streak: xp.streak, extra,  // the cat counts the days in a row
+  return SS.card(ctx, { trainer, deepState, log: sessionLog, streak: xp.streak, risk: !(xp.today > 0), extra,  // the cat counts the days in a row
     cat: look().cat ? todayRow(xp, grew(xp)) : null });  // extras step 17: the cat, its XP and its stage
 }
 
 function extraStep(key, done, go) {
-  return el("div", "session-row" + (done ? " done" : ""), el("span", "step-num", done ? "✓" : "•"),
+  return el("div", "session-row" + (done ? " done" : ""), el("span", "step-num", done ? checkMark() : "•"),
     el("div", "step-text", el("b", null, t("today.steps." + key)), el("span", null, t("today.steps." + key + "_sub"))),
     el("button", { class: "btn small", type: "button", onclick: go }, done ? t("today.steps.again") : t("today.steps.go")));
 }
@@ -214,7 +217,7 @@ function puzzlesCard() {
     return card;
   }
   const next = plan.due[0] || plan.fresh[0];
-  const mini = el("div", "mini");
+  const mini = el("div", "mini" + (left > 1 ? " pz-stack" : ""));  // more than one left: a small stack that fans out
   const info = el("div");
   if (next) {
     const b = new Board(mini, { coords: false, flip: next.color === "black" });
@@ -233,7 +236,7 @@ function puzzlesCard() {
       el("p", "fine", firstLine(next)));
   } else {
     const waiting = trainer.waiting();
-    mini.append(el("div", "done-mark", "✓"));
+    mini.append(el("div", "done-mark", checkMark("big")));
     info.append(el("div", "big-num done-title", t("today.all_done")),
       el("p", "fine", waiting.length ? t("today.all_done_sub", { when: waiting[0] === day(1) ? t("today.tomorrow") : fmtDate(waiting[0]) }) : t("today.no_reviews")));
     if (plan.unseen.length) {
@@ -340,7 +343,7 @@ function threeCard() {
         el("div", null, el("h3", null, t(titleKey(it))), el("span", "three-skill", t("skills.names." + it.key)))),
       el("div", "three-why", el("span", "three-lbl", t("three.why_label")), ...why.map((w) => el("p", null, w)), exNode),
       trendBox(trend(S, three.tc, it.key)),
-      el("div", "three-how", el("span", "three-lbl", t("three.how_label")), el("p", null, t(ruleKey(it, has))),
+      el("div", "three-how", el("span", "three-lbl", t("three.how_label")), el("p", "hang", ...quoted(t(ruleKey(it, has)))),
         go ? el("button", { class: "btn small primary", type: "button", onclick: () => ctx.go(go[0], go[1]) }, t("skills.go." + go[2].split(".").pop())) : null)));
   });
   card.append(list);
@@ -586,6 +589,7 @@ function finish(right, uci, branch) {
   if (cur.answer.hard) { beatDrop(); celebrate({ big: true }); }
   else playSound(both ? "end" : "move");
   draw();
+  if (uci && !both) shake(document.querySelector(".pz-board"));  // a wrong move: the board gives a small shake
 }
 
 function giveUp() {
@@ -731,7 +735,7 @@ function afterPanel() {
   if (p.kind === "rep" && a.uci != null && !a.right) {  // not a mistake: just not the move of my repertoire
     detail = t(p.learn ? "puzzles.learn_wrong" : "puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
   }
-  out.push(el("p", "pz-verdict " + verdict[1], verdict[0]));
+  out.push(el("p", "pz-verdict " + verdict[1], verdict[1] === "good" ? checkMark("verdict-check") : null, verdict[0]));  // the check draws itself
   if (a.cat) out.push(reactRow(a.cat.stage, a.cat.mood, a.cat.xp, a.cat.grewTo));
   if (a.hard && a.hard.above) out.push(el("p", "pz-note", t("puzzles.hard_one", { n: n(a.hard.above) })));  // the beat-drop's why
   if (detail) out.push(el("p", null, detail));

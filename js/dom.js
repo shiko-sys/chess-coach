@@ -1,7 +1,7 @@
 // Small helpers every screen uses: making elements, numbers and dates, Arabic text with Latin words inside,
 // and the "what does this mean?" buttons.
 
-import { locale, openingAr, t } from "./i18n.js";
+import { isRtl, locale, openingAr, t } from "./i18n.js";
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -153,6 +153,8 @@ export function showPop(button, title, text) {
   left = Math.min(left, window.scrollX + document.documentElement.clientWidth - width - 8);
   pop.style.left = Math.max(8, left) + "px";
   pop.style.top = window.scrollY + r.bottom + 8 + "px";
+  // it grows out of its "?" (app.css .pop): the point it grows from is the button's middle
+  pop.style.transformOrigin = `${Math.round(window.scrollX + r.left + r.width / 2 - Math.max(8, left))}px -8px`;
   button.setAttribute("aria-expanded", "true");
   popFor = button;
 }
@@ -168,6 +170,13 @@ document.addEventListener("click", (event) => { if (!event.target.closest(".pop"
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") hidePop(); });
 window.addEventListener("resize", hidePop);
 
+// A rule in quote marks whose opening mark hangs outside the text's edge, so every line starts on the same edge
+// (polish 2026-12-12; app.css .quote-open). «» in Arabic, “” in English.
+export function quoted(text) {
+  const [open, close] = isRtl() ? ["«", "»"] : ["“", "”"];
+  return [el("span", { class: "quote-open", "aria-hidden": "true" }, open), text, el("span", { "aria-hidden": "true" }, close)];
+}
+
 // A number with its label, its "?" and an optional small line under it.
 export function stat(label, value, helpKey, extra, helpVars) {
   return el("div", "stat",
@@ -176,14 +185,22 @@ export function stat(label, value, helpKey, extra, helpVars) {
     extra ? el("div", "extra", extra) : null);
 }
 
+// A short message at the bottom: it rises in, and sinks away when its time is up (a new one while it shows just
+// changes the words). With "reduce motion" it simply comes and goes.
 let toastTimer = null;
 export function toast(text, bad = false) {
   const box = $("#toast");
+  const showing = !box.hidden && !box.classList.contains("out");
   box.textContent = text;
   box.className = "toast" + (bad ? " bad" : "");
   box.hidden = false;
+  if (showing) { void box.offsetWidth; box.classList.add("again"); }  // the new words swap in
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (box.hidden = true), bad ? 5000 : 1800);
+  toastTimer = setTimeout(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { box.hidden = true; return; }
+    box.classList.add("out");
+    toastTimer = setTimeout(() => { box.hidden = true; box.classList.remove("out"); }, 220);
+  }, bad ? 5000 : 1800);
 }
 
 // A segmented control: seg([["light", "Light"], ...], current, onPick)

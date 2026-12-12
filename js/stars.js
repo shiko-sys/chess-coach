@@ -1,10 +1,10 @@
 // Extras step 18: the starry-night board (Settings > Look > Board colors > Starry night). Each board gets one small canvas
-// behind its squares with a few dozen stars that twinkle; one timer redraws them all at a low frame rate, it stops while
+// behind its squares with a few dozen stars that twinkle; one timer redraws them all (30 frames a second), it stops while
 // the window is hidden, and with Windows' reduce-motion the stars stay still. The squares let them shine through (app.css).
 
 const SIZE = 240;      // the canvas's own pixels (CSS stretches it over the board)
 const STARS = 42;
-const FRAME_MS = 125;  // 8 frames a second is plenty for a twinkle
+const FRAME_MS = 33;   // 30 frames a second: a smooth twinkle (under 24 looks choppy), still light for 42 stars
 const skies = new Set();
 let timer = 0, seed = 1;
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
