@@ -1446,10 +1446,11 @@ details[open]::details-content { block-size: auto; }
 }
 /* Avatar group hover: the medals I have, overlapping in the Milestones card's head, spread out under the mouse */
 .milestones .card-head { align-items: center; }
-.ms-group { display: flex; align-items: center; flex: none; padding-inline-start: 12px; }
-.ms-group .ms-medal { width: 38px; height: 38px; font-size: 11.5px; margin-inline-start: -12px; box-shadow: 0 0 0 3px var(--card);
+.ms-group { display: flex; align-items: center; flex: none; padding-inline-start: 8px; }
+.ms-group .ms-medal { width: 44px; height: 44px; font-size: 11.5px; margin-inline-start: -6px; box-shadow: 0 0 0 3px var(--card);
   transition: margin .3s var(--ease), transform .3s var(--ease); }
 .ms-group .ms-more { margin-inline-start: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+@media (max-width: 760px) { .ms-group { display: none; } }  /* a mouse effect; the phone has the medals right below */
 @media (hover: hover) {
   .ms-group:hover .ms-medal { margin-inline-start: 4px; }
   .ms-group .ms-medal:hover { transform: translateY(-3px); }
@@ -1503,3 +1504,8 @@ details[open]::details-content { block-size: auto; }
 .days-grid rect.lv3 { fill: color-mix(in srgb, var(--accent) 75%, transparent); } .days-grid rect.lv4 { fill: var(--accent); }
 .days-legend i.lv1 { background: color-mix(in srgb, var(--accent) 28%, transparent); } .days-legend i.lv2 { background: color-mix(in srgb, var(--accent) 50%, transparent); }
 .days-legend i.lv3 { background: color-mix(in srgb, var(--accent) 75%, transparent); } .days-legend i.lv4 { background: var(--accent); }
+/* the big number's unit keeps its gap in Arabic too */
+.big-num small { margin-left: 0; margin-inline-start: 8px; }
+/* Nothing scrolls sideways: the explorer's and the analysis board's panel can shrink to the window (its column was
+   as wide as its longest line: the analysis board scrolled sideways at phone width) */
+.ex-panel { grid-template-columns: minmax(0, 1fr); }

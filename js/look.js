@@ -103,7 +103,7 @@ export function applyLook(next) {
   root.style.setProperty("--arrow-good", (ARROWS.find((a) => a[0] === current.arrow) || ARROWS[0])[1]);
   root.style.setProperty("--anim", animMs() + "ms");
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = isDark() ? "#0d1014" : "#fbfbfa";
+  if (meta) meta.content = isDark() ? "#121417" : "#f2f3f4";  // the page's own background (app.css --bg), so the bar blends in
   for (const fn of listeners) fn(current);
 }
 
