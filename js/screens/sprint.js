@@ -6,6 +6,7 @@
 // The best per way to play and every run are kept with the puzzle progress (puzzles.js, state.sprint), so they sync.
 // Today opens it (#today/sprint) and hands over its trainer.
 
+import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
 import { el, fixed, helpButton, n, toast } from "../dom.js";
 import { t } from "../i18n.js";
@@ -194,7 +195,7 @@ function onMove(uci, { dropped } = {}) {
   S.solved += 1;
   S.top = Math.max(S.top, c.p.rating);
   const hard = c.p.rating >= trainer.rating().r + HARD_PUZZLE;  // extras step 18: 200+ above my puzzle rating
-  if (hard) beatDrop();
+  if (hard) { beatDrop(); celebrate(); }
   else playSound("end");
   flash("good");
   if (cat) cat.mood(hard ? "party" : "happy", hard ? 1500 : 900);

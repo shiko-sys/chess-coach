@@ -33,6 +33,9 @@
     {"id": "pixel", "name": "Pixel", "author": "therealqtpi", "license": "AGPL-3.0+"},
     {"id": "letter", "name": "Letter", "author": "usolando", "license": "AGPL-3.0+"},
     {"id": "shapes", "name": "Shapes", "author": "flugsio", "license": "CC BY-SA 4.0"},
-    {"id": "rhosgfx", "name": "RhosGFX", "author": "RhosGFX", "license": "CC0 1.0"}
+    {"id": "rhosgfx", "name": "RhosGFX", "author": "RhosGFX", "license": "CC0 1.0"},
+    {"id": "pirouetti", "name": "Pirouetti", "author": "pirouetti", "license": "AGPL-3.0+"},
+    {"id": "totoy", "name": "Totoy", "author": "Kosal Sen", "license": "CC BY 4.0"},
+    {"id": "papercut", "name": "Papercut", "author": "Nikolay Anzarov", "license": "CC BY 4.0"}
   ]
 }

@@ -111,7 +111,22 @@ const BODY = [0.74, 0.84, 0.92, 1, 1, 1];  // a kitten is mostly head: the body 
 const HEAD = [0.86, 0.9, 0.95, 1, 1, 1];
 const TAIL = [0.55, 0.8, 0.9, 1, 1, 1];
 
+// 2026-12-12: what the cat wears for the time of year: a lantern (fanous) in Ramadan (the Islamic calendar's month 9, from
+// the browser's own calendar data), a knit hat in winter (December to February). null the rest of the year.
+export function season(date = new Date()) {
+  try {
+    const month = Number(new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { month: "numeric" }).format(date).replace(/\D/g, ""));
+    if (month === 9) return "ramadan";
+  } catch (e) { /* no Islamic calendar here */ }
+  return [11, 0, 1].includes(date.getMonth()) ? "winter" : null;
+}
+
 function eyes(mood) {
+  if (mood === "clock") {  // eyes up to the clock, a worried mouth (Play: my clock is running low)
+    return `<ellipse cx="52" cy="46" rx="4.3" ry="5.6" fill="${C.eye}"/><ellipse cx="72" cy="46" rx="4.3" ry="5.6" fill="${C.eye}"/>
+      <circle cx="53.6" cy="43.6" r="1.6" fill="#fff"/><circle cx="73.6" cy="43.6" r="1.6" fill="#fff"/>
+      <path d="M55 64q5-3.4 10 0" fill="none" stroke="${C.line}" stroke-width="1.6" stroke-linecap="round"/>`;
+  }
   if (mood === "happy" || mood === "party") {
     return `<path d="M45.2 50.5q4.8-6.5 9.6 0M65.2 50.5q4.8-6.5 9.6 0" fill="none" stroke="${C.eye}" stroke-width="2.8" stroke-linecap="round"/>
       <path d="M53.5 61.5q6.5 8 13 0z" fill="#b5474f" stroke="${C.line}" stroke-width="1.4" stroke-linejoin="round"/>
@@ -133,7 +148,7 @@ function eyes(mood) {
 }
 
 // The cat at a stage (0-5) in a mood (idle, happy, shocked, sleepy, party), as SVG text (viewBox 120 x 120).
-export function catSvg(stage, mood = "idle") {
+export function catSvg(stage, mood = "idle", outfit = season()) {
   const s = Math.max(0, Math.min(STAGES.length - 1, stage | 0));
   const bs = BODY[s], hs = HEAD[s], tl = TAIL[s], dy = (1 - bs) * 42;
   const L = `stroke="${C.line}" stroke-width="2.2" stroke-linejoin="round"`;
@@ -157,6 +172,18 @@ export function catSvg(stage, mood = "idle") {
        <circle cx="22" cy="46" r="2.2" fill="#17cde7"/><circle cx="106" cy="54" r="2.2" fill="#9ad73c"/><rect x="18" y="66" width="5" height="3" rx="1" fill="#8b7cf6"/>
        <circle cx="98" cy="12" r="2" fill="#ffa24a"/></g>` : "";
   const tilt = mood === "sleepy" ? " rotate(-7 60 74)" : "";
+  const beanie = outfit === "winter" && !hat && s < 5  // a knit hat with a pompom (the crown and the party hat win)
+    ? `<path d="M36.5 36q2-17 23.5-17t23.5 17q-23.5-6.5-47 0z" fill="#c9483f" stroke="${C.line}" stroke-width="1.6" stroke-linejoin="round"/>
+       <path d="M36 36.5q24-7 48 0l-.4 4.2q-23.6-6.6-47.2 0z" fill="#f3efe6" stroke="${C.line}" stroke-width="1.4" stroke-linejoin="round"/>
+       <circle cx="60" cy="17.5" r="4.6" fill="#f3efe6" stroke="${C.line}" stroke-width="1.4"/>` : "";
+  const lantern = outfit === "ramadan"  // a fanous beside the cat, with a warm glow
+    ? `<g class="cat-fanous"><circle cx="101" cy="86" r="13" fill="#ffcf6b" opacity=".18"/>
+       <path d="M101 66v5" stroke="${C.line}" stroke-width="1.6" stroke-linecap="round"/>
+       <path d="M95 71h12l-2 4h-8z" fill="#d4a13a" stroke="${C.line}" stroke-width="1.3" stroke-linejoin="round"/>
+       <path d="M96 75h10l2.5 12-2.5 7h-10l-2.5-7z" fill="#ffd56b" stroke="${C.line}" stroke-width="1.4" stroke-linejoin="round"/>
+       <path d="M101 75v19M96.5 87h9" stroke="#b0412e" stroke-width="1.2"/><path d="M97 94h8l-1.5 3h-5z" fill="#d4a13a" stroke="${C.line}" stroke-width="1.2" stroke-linejoin="round"/></g>` : "";
+  const clock = mood === "clock" ? `<g class="cat-clock"><circle cx="100" cy="22" r="9" fill="#fff" stroke="${C.line}" stroke-width="1.8"/>
+       <path d="M100 16.5V22l4 2.4" fill="none" stroke="#d94848" stroke-width="1.8" stroke-linecap="round"/></g>` : "";
   return `<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><g class="cat-all">
     <g transform="translate(60 114) scale(${bs}) translate(-60 -114)">
       <g class="cat-tail"><path d="${tail}" fill="none" stroke="${C.line}" stroke-width="11" stroke-linecap="round"/>
@@ -176,8 +203,8 @@ export function catSvg(stage, mood = "idle") {
       <path d="M46 59H33M46 62.5l-12 3.5M74 59h13M74 62.5l12 3.5" stroke="${C.line}" stroke-width="1.2" stroke-linecap="round" opacity=".5"/>
       ${eyes(mood)}
       <path d="M57 56.5h6l-3 3.4z" fill="${C.nose}" stroke="${C.line}" stroke-width="1" stroke-linejoin="round"/>
-      ${glasses}${crown}${hat}
-    </g></g>${extra}</svg>`;
+      ${glasses}${crown}${hat}${beanie}
+    </g></g>${extra}${lantern}${clock}</svg>`;
 }
 
 // A cat that can change its mood for a moment (Play, the puzzles): face(stage).mood("happy").

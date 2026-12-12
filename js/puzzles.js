@@ -429,7 +429,9 @@ export class Trainer {
     const unseenCa = this.calcNew(used);
     const unseenQz = this.quiz.filter((p) => !this.st(p));  // a pop quiz missed in Play: first, with no daily limit
     const unseenTh = this.threat.filter((p) => !this.st(p));  // trainer step 29: newest critical positions first
-    const leftRp = unseenRp.filter((p) => p.left), otherRp = unseenRp.filter((p) => !p.left);
+    // phase 11: an opening I chose to learn first (Review > Openings), then the positions I just left, then the rest
+    const learnRp = unseenRp.filter((p) => p.learn), leftRp = unseenRp.filter((p) => p.left && !p.learn),
+      otherRp = unseenRp.filter((p) => !p.left && !p.learn);
     const extra = this.state.extra || 0, limit = this.set.new_per_day + extra;
     const liLimit = this.set.lichess_per_day + Math.round(extra / 2);
     const fsLimit = this.set.foresight_per_day + Math.round(extra / 3);
@@ -442,7 +444,7 @@ export class Trainer {
     const fresh = [...unseenQz, ...ownFresh,
       ...unseenTh.slice(0, Math.max(0, thLimit - (this.state.freshTh || 0))),
       ...unseenFs.slice(0, Math.max(0, fsLimit - (this.state.freshFs || 0))),
-      ...[...leftRp, ...otherRp].slice(0, Math.max(0, rpLimit - (this.state.freshRp || 0))),  // the ones I just left first
+      ...[...learnRp, ...leftRp, ...otherRp].slice(0, Math.max(0, rpLimit - (this.state.freshRp || 0))),
       ...unseenEg.slice(0, Math.max(0, egLimit - (this.state.freshEg || 0))),
       ...unseenCa.filter((p) => !pickedOwn.has(p.src)).slice(0, Math.max(0, caLimit - (this.state.freshCa || 0))),
       ...this.near(unseenLi, Math.max(0, liLimit - (this.state.freshLi || 0)))];

@@ -18,6 +18,9 @@ import { sky } from "./stars.js";
 
 const SQ = 100;
 const EASE = "cubic-bezier(.65, 0, .35, 1)";  // a slide speeds up then slows down (the old ease-out did most of it at once)
+// Settings > Look > Piece motion (2026-12-12): [easing, length x the speed setting]
+const MOTION = { smooth: [EASE, 1], snappy: ["cubic-bezier(.3, 1.45, .5, 1)", 0.8], calm: ["cubic-bezier(.45, 0, .25, 1)", 1.3] };
+const motion = () => MOTION[look().motion] || MOTION.smooth;
 const START ="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 export const START_FEN = START + " w KQkq - 0 1";
 
@@ -81,9 +84,24 @@ export class Board {
       this.moving = [...(this.moving || []).filter((m) => now - m.start < m.ms && after[m.to] === before[m.to]), ...this.slides(before, after)];
     } else if ((this.state.fen || START).split(" ")[0] !== was) this.moving = null;  // another position: no slide
     this.draw();
+    if (animate && animMs()) this.flourish();
     if (sound) {
       const captured = Object.keys(before).length > Object.keys(after).length;
       playSound(this.state.check ? "check" : captured ? "capture" : "move");
+    }
+  }
+
+  // A move's finish (2026-12-12): the last move's squares glow once, and a king in check gives a small shake.
+  flourish() {
+    const ms = Math.round(animMs() * motion()[1]);
+    for (const rect of this.svg.querySelectorAll(".hl-last")) {
+      rect.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: ms + 250, easing: "ease-out" });
+    }
+    const king = this.state.check && this.pieces[this.state.check];
+    if (king) {
+      king.animate([{ transform: "translateX(0)" }, { transform: "translateX(-7px)" }, { transform: "translateX(7px)" },
+        { transform: "translateX(-5px)" }, { transform: "translateX(4px)" }, { transform: "translateX(0)" }],
+      { duration: 380, delay: ms, easing: "ease-in-out" });
     }
   }
 
@@ -185,7 +203,7 @@ export class Board {
 
   // Pieces that changed squares slide from their old square (Web Animations: the board is already final).
   slides(before, after) {
-    const ms = animMs(), start = performance.now();
+    const ms = Math.round(animMs() * motion()[1]), start = performance.now();
     if (!ms) return [];
     const gone = [], came = [], list = [];
     for (const [sq, p] of Object.entries(before)) if (after[sq] !== p) gone.push({ sq, p });
@@ -199,7 +217,8 @@ export class Board {
       }
       if (!best) continue;
       best.used = true;
-      list.push({ from: best.sq, to: c.sq, start, ms });
+      const taken = before[c.sq] && isWhite(before[c.sq]) !== isWhite(c.p) ? before[c.sq] : null;  // it fades out there
+      list.push({ from: best.sq, to: c.sq, start, ms, taken });
     }
     return list;
   }
@@ -209,12 +228,18 @@ export class Board {
     if (!this.moving) return;
     const now = performance.now();
     this.moving = this.moving.filter((m) => now - m.start < m.ms);
-    for (const { from, to, start, ms } of this.moving) {
+    for (const { from, to, start, ms, taken } of this.moving) {
       const image = this.pieces[to];
       if (!image) continue;
       const [x0, y0] = this.xy(from), [x1, y1] = this.xy(to);
+      if (taken && now - start < ms) {  // the captured piece shrinks and fades under the one that took it
+        const ghost = svgEl("image", { href: pieceUrl(code(taken)), x: x1, y: y1, width: SQ, height: SQ, class: "pc ghost" });
+        image.before(ghost);
+        ghost.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(.55)" }],
+          { duration: ms, delay: -(now - start), easing: "ease-in", fill: "forwards" }).onfinish = () => ghost.remove();
+      }
       image.animate([{ transform: `translate(${x0 - x1}px, ${y0 - y1}px)` }, { transform: "translate(0, 0)" }],
-        { duration: ms, delay: -(now - start), easing: EASE });
+        { duration: ms, delay: -(now - start), easing: motion()[0] });
     }
     if (!this.moving.length) this.moving = null;
   }

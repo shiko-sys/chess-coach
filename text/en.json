@@ -132,7 +132,33 @@
       "blind_s": "{n} s",
       "cat": "The cat",
       "cat_hint": "A cat that grows with your training and reacts in Play and the puzzles. Each device has its own switch.",
-      "cat_on": "Show the cat"
+      "cat_on": "Show the cat",
+      "accent": "Accent color",
+      "accent_hint": "The color of the buttons, the numbers, the selected tab and Today's card. Pick one, or any color you like.",
+      "accent_any": "Any color",
+      "accent_reset": "Back to teal",
+      "accents": {
+        "teal": "Teal",
+        "blue": "Blue",
+        "violet": "Violet",
+        "green": "Green",
+        "orange": "Orange",
+        "red": "Red",
+        "pink": "Pink",
+        "gold": "Gold"
+      },
+      "sound_style": "Sound style",
+      "sound_styles": {
+        "wood": "Wood",
+        "soft": "Soft",
+        "retro": "Retro 8-bit"
+      },
+      "motion": "Piece motion",
+      "motions": {
+        "smooth": "Smooth",
+        "snappy": "Snappy",
+        "calm": "Calm"
+      }
     },
     "account": {
       "username": "chess.com username",
@@ -253,7 +279,14 @@
     "aqua": "Aqua",
     "rose": "Rose",
     "night": "Night",
-    "starry": "Starry night"
+    "starry": "Starry night",
+    "mint": "Mint",
+    "sand": "Sand",
+    "lavender": "Lavender",
+    "coral": "Coral",
+    "ice": "Ice",
+    "charcoal": "Charcoal",
+    "accent": "Your accent"
   },
   "board": {
     "label": "Chess board, {color} at the bottom",
@@ -741,6 +774,30 @@
     "game_plan": [
       "The weekly game plan",
       "A little pressure each week. Longer games: this week's goal is {goal} games of 10 minutes or more, 1.25 times your average of the last {weeks} weeks ({avg}), at least {min} and at most {max}. Every loss: opened in Review > My games by the day after you played it. Stop rules: each one is checked on your games of the last {days} days the way the tilt check did (your big mistakes per 100 open moves in the games it would have stopped, against your other games of the same time class), and shown only when the effect is clear (z {z} or more)."
+    ],
+    "fit": [
+      "Openings that fit you",
+      "Each answer is measured on facts the app already has: how players at your level (Lichess 1500-1700) and at your target (1800-2000) score with it in bullet and blitz, how 2200+ players score with it, how many moves you'd need to know to meet 80% of what players at your level play in the first 8 moves, how often their games with it end before move 25, and your own games. The pick is the one that scores best at your level; when others are within 1.5 points of it, the one with less theory wins, because most of your games are bullet. \"Learn it\" puts its main positions into Today's puzzles, and your old answer's cards are put away."
+    ],
+    "fit_level": [
+      "The score at your level",
+      "Out of 100 games: a win counts 1, a draw a half. Black usually scores a little under 50%, so compare the answers with each other, not with 50%."
+    ],
+    "fit_theory": [
+      "How much theory",
+      "The different moves (and the positions) you'd need to know to meet 80% of what players at your level play in the first 8 moves. The same move in many positions is learned once: a setup you always play is little to learn."
+    ],
+    "fit_early": [
+      "Decided early",
+      "The share of the games with this answer, at your level, that end with a win or a loss before move 25. Higher means sharper: more tactics early, which is harder while your tactics are your weakest skill."
+    ],
+    "fit_style": [
+      "Your style",
+      "From your newest bullet and blitz games, as White and as Black: how you score in games that reach move 40, and how often you lose before move 25, next to all the games of players at your level (Lichess 1500-1700). It's an estimate from results, not a reading of how you think."
+    ],
+    "fit_score": [
+      "Your expected score with your style",
+      "The score at your level, plus what your style adds: every point of games reaching move 40 above the average is worth what a long game adds to your score, and every point of early losses above the average costs you as many more as your early losses exceed other players'. The pick is the best of these; when two are within 1.5 points, the one with less theory."
     ]
   },
   "today": {
@@ -817,7 +874,63 @@
     "first_quiz": "First up: a pop quiz you missed in Play: {bot} played {move}; find the move that punishes it.",
     "habit_title": "Habit question",
     "habit_sub": "From a pop quiz you missed in Play.",
-    "habit_again": "It comes back on {date}."
+    "habit_again": "It comes back on {date}.",
+    "trainers": {
+      "title": "All trainers",
+      "sub": "Everything the app can train, in one place.",
+      "notes": "The coach's notes",
+      "groups": {
+        "tactics": "Tactics and calculation",
+        "openings": "Openings and plans",
+        "endgames": "Endgames and finishing",
+        "games": "Games and analysis"
+      },
+      "names": {
+        "puzzles": "Puzzles",
+        "sprint": "Puzzle sprint",
+        "deep": "Think deep",
+        "repertoire": "My repertoire",
+        "after": "After the opening",
+        "plans": "Plans",
+        "guess": "Guess the move",
+        "finish": "Finish the job",
+        "save": "Save the game",
+        "endgames": "Endgames",
+        "ladder": "Maia ladder",
+        "scout": "Get ready",
+        "analysis": "Analysis board",
+        "quiz": "Quiz me"
+      }
+    },
+    "fact": {
+      "label": "Did you know?",
+      "list": [
+        "\"Checkmate\" comes from the Persian \"shah mat\": the king is helpless.",
+        "The bishop is \"al-fil\", the elephant, in Arabic: in the old Persian and Arab game it was an elephant.",
+        "The rook's name comes from the Persian \"rukh\", a chariot.",
+        "After one move each there are 400 possible positions; after three moves each, more than nine million.",
+        "There are more possible chess games (about 10 to the power 120) than atoms in the observable universe.",
+        "The fastest possible mate is the Fool's Mate: 1.f3 e5 2.g4 Qh4#, two moves.",
+        "Under the 50-move rule the longest possible game is about 5,949 moves.",
+        "The queen became the strongest piece only in the late 1400s, in Spain; before that it moved one square diagonally.",
+        "En passant came with the pawn's double first step, around the 15th century, so a pawn can't sneak past.",
+        "The first international tournament was London 1851; Adolf Anderssen won it.",
+        "In the \"Immortal Game\" (London 1851) Anderssen gave away both rooks, a bishop and his queen, and mated.",
+        "Wilhelm Steinitz became the first official world champion in 1886.",
+        "Paul Morphy was the best player of his time in the 1850s and left serious chess at about 22.",
+        "Chess clocks were first used in a big tournament at London 1883.",
+        "FIDE started giving the grandmaster title in 1950.",
+        "Judit Polgar became a grandmaster at 15, younger than Bobby Fischer had been.",
+        "Magnus Carlsen became a grandmaster at 13.",
+        "In 1997 the computer Deep Blue beat world champion Garry Kasparov in a six-game match.",
+        "A knight in the middle controls 8 squares; on the edge, at most 4: \"a knight on the rim is dim\".",
+        "50 moves by each side with no capture and no pawn move: either player can claim a draw.",
+        "The same position three times, the same side to move: a draw can be claimed.",
+        "A stalemated king isn't in check but has no legal move: the game is a draw, even a piece down.",
+        "Castling is the only move where two of your pieces move at once.",
+        "A pawn that reaches the last rank can become a queen, a rook, a bishop or a knight, even a second queen."
+      ]
+    }
   },
   "metrics": {
     "converted": {
@@ -1003,7 +1116,12 @@
     "threat_title": "His threat:",
     "threat_was": "he wanted {move}.",
     "threat_game": "In the game you played {move}.",
-    "threat_found": "{move}: you found it."
+    "threat_found": "{move}: you found it.",
+    "learn_title": "Learning {name}:",
+    "learn_main": "the move to learn here is {move}; 2200+ players play it {share} of the time ({n} games).",
+    "learn_plain": "the move to learn here is {move}.",
+    "learn_right": "{move} is the move you're learning here.",
+    "learn_wrong": "{move} isn't the move you're learning: here it's {right}."
   },
   "play": {
     "kicker": "Play",
@@ -1099,7 +1217,9 @@
       "t_tactic": "If it were his turn: {line}, and it wins material.",
       "t_none": "No real threat: if it were his turn, his best move would be {move}, and it wins nothing.",
       "t_gain": "That would win material worth about {n} pawns.",
-      "counts": "This game: {moves} moves checked · stopped {stopped} · taken back {back}"
+      "counts": "This game: {moves} moves checked · stopped {stopped} · taken back {back}",
+      "why": "Why?",
+      "why_hide": "Hide the lesson"
     },
     "quiz": {
       "switch": "Pop quiz",
@@ -2223,7 +2343,11 @@
     "no_reviews": "Nothing to repeat: new positions come with the next update.",
     "none_title": "No positions yet",
     "none": "The next update looks for them in your games (or double-click deep_data.bat to find them all now, about 15 minutes).",
-    "sound_half_short": "sound half-moves"
+    "sound_half_short": "sound half-moves",
+    "slip_me_w": "Here this costs you {loss} points of winning chances: {move}. Stockfish plays: {best}.",
+    "slip_him_w": "Here you gave him this, which costs him {loss} points: {move}. He'd play: {best}.",
+    "slip_line_w": "Stockfish from there:",
+    "sf_line_w": "Stockfish's line from the start:"
   },
   "plans": {
     "title": "Plans, not only moves",
@@ -2390,5 +2514,368 @@
       "midnight": "After midnight you make {ratio}× your usual big mistakes (z {z}).",
       "long_session": "From game {n} of a session on you make {ratio}× your usual big mistakes (z {z})."
     }
+  },
+  "lesson": {
+    "title": "The lesson",
+    "step_hint": "Tap a move to see it on the board.",
+    "parts": {
+      "threat": "His threat",
+      "fail": "Why your move fails",
+      "fail_would": "Why that move fails",
+      "idea": "The right idea",
+      "rule": "Remember next time"
+    },
+    "fem": [],
+    "your": {
+      "k": "your king",
+      "q": "your queen",
+      "r": "your rook",
+      "b": "your bishop",
+      "n": "your knight",
+      "p": "your pawn"
+    },
+    "his": {
+      "k": "his king",
+      "q": "his queen",
+      "r": "his rook",
+      "b": "his bishop",
+      "n": "his knight",
+      "p": "his pawn"
+    },
+    "the": {
+      "k": "the king",
+      "q": "the queen",
+      "r": "the rook",
+      "b": "the bishop",
+      "n": "the knight",
+      "p": "the pawn"
+    },
+    "a": {
+      "q": "a queen",
+      "r": "a rook",
+      "b": "a bishop",
+      "n": "a knight",
+      "p": "a pawn"
+    },
+    "two": {
+      "q": "two queens",
+      "r": "two rooks",
+      "b": "two bishops",
+      "n": "two knights",
+      "p": "two pawns"
+    },
+    "many": {
+      "q": "{n} queens",
+      "r": "{n} rooks",
+      "b": "{n} bishops",
+      "n": "{n} knights",
+      "p": "{n} pawns"
+    },
+    "trade": {
+      "q": "the queens",
+      "r": "the rooks"
+    },
+    "and": " and ",
+    "then": ", then ",
+    "on": "{piece} on {square}",
+    "times": {
+      "one": "once",
+      "two": "twice",
+      "many": "{n} times"
+    },
+    "mv": {
+      "go": "{piece} goes to {to}",
+      "take": "{piece} takes {victim} on {to}",
+      "ep": "{piece} takes the pawn on {sq} en passant",
+      "promo": "{piece} reaches {to} and becomes {promo}",
+      "promo_take": "{piece} takes {victim} on {to} and becomes {promo}",
+      "castle_k_me": "you castle short",
+      "castle_q_me": "you castle long",
+      "castle_k_him": "he castles short",
+      "castle_q_him": "he castles long",
+      "check": ", check",
+      "mate": ", checkmate"
+    },
+    "mat": {
+      "in_the_end": "In the end ",
+      "after_trade": "After {trades} come off, ",
+      "would": "If he gets it in, ",
+      "win": "you win {won}.",
+      "win_for": "you win {won} for {lost}.",
+      "lose": "you lose {lost}.",
+      "lose_for": "you lose {lost} for {won}.",
+      "even": "you take {won} and give {lost}.",
+      "only_traded": "In the end {trades} come off and the material stays even."
+    },
+    "line": {
+      "mate": "{move}, and mate follows.",
+      "mate_n": "{move}, and Stockfish sees mate in {n}.",
+      "back_rank": "{move}, and the king gets mated on its back rank.",
+      "hanging": "{move}: it isn't protected enough.",
+      "fork": "{move}, and it attacks {a} and {b} at once.",
+      "pin": "{move}, and {a} is pinned in front of {b}.",
+      "skewer": "{move}, and it hits {a}, with {b} behind it on the same line.",
+      "discovered": "{move}, and that opens the line of {piece} on {square} toward {target}.",
+      "trapped": "{move}, and {a} is trapped: it has no safe square.",
+      "tactic": "{move}, and the line wins material.",
+      "none": "{move}: no quick tactic, but the position gets worse."
+    },
+    "threat": {
+      "check": "You're in check: getting out of it comes first.",
+      "none": "He has no real threat here.",
+      "none_move": "No real threat: even if it were his turn, his best move ({move}) wins nothing.",
+      "if": "If it were his turn: {sentence}"
+    },
+    "fail": {
+      "played": "Your move: {move}. Your winning chances fell from {before} to {after}.",
+      "played_plain": "Your move: {move}.",
+      "played_missed": "Instead of the sacrifice you played: {move}. Your winning chances fell from {before} to {after}.",
+      "played_missed_plain": "Instead of the sacrifice you played: {move}.",
+      "would": "If you play it ({move}), your winning chances drop from {before} to {after}.",
+      "would_plain": "If you play it ({move}), it's a mistake.",
+      "answer": "His answer: {sentence}",
+      "no_tactic": "No quick tactic, but after his answer ({move}) your position is simply worse."
+    },
+    "idea": {
+      "better": "Better was: {move}.",
+      "better_keep": "Better was: {move}. It keeps your winning chances at {chances}.",
+      "better_line": "Better was: {sentence}",
+      "better_then": "Better was: {move}. After that: {sentence}",
+      "holds": "The move that holds: {move}."
+    },
+    "rule": {
+      "hanging": "Before you let go of a piece, look at the square it lands on and at what it stops guarding: count his attackers and your defenders there.",
+      "hanging_pawn": "Pawns count too: before each move, check which of your pawns are left without protection.",
+      "fork_allowed": "Look for squares where one of his pieces could attack two of yours at once, above all your king and your undefended pieces.",
+      "pin_allowed": "Keep your king and queen off the lines of his bishops, rooks and queen: a piece standing in front of them gets pinned.",
+      "skewer_allowed": "When your king or queen shares a line with another piece behind it, his bishop, rook or queen can hit both.",
+      "discovered_allowed": "When one of his pieces stands in front of his own bishop, rook or queen, ask what opens if it moves.",
+      "trapped_allowed": "Before sending a piece forward, count how many safe squares it has to come back.",
+      "tactic_allowed": "Before every move, look at his checks, captures and threats after it.",
+      "mate_allowed": "Look at his checks first: a king with no escape square can be mated.",
+      "back_rank": "Give your king a square to breathe (a pawn move in front of it) before his rooks or queen reach your back rank.",
+      "capture_missed": "Look at what you can take first: pieces he leaves without enough protection are free.",
+      "fork_missed": "Look at your checks, captures and threats first: that's where the tactics hide.",
+      "pin_missed": "Look at your checks, captures and threats first: that's where the tactics hide.",
+      "skewer_missed": "Look at your checks, captures and threats first: that's where the tactics hide.",
+      "discovered_missed": "Look at your checks, captures and threats first: that's where the tactics hide.",
+      "trapped_missed": "Look at your checks, captures and threats first: that's where the tactics hide.",
+      "tactic_missed": "Look at your checks, captures and threats first: that's where the tactics hide.",
+      "mate_missed": "When his king has few squares, try every check: one of them may mate.",
+      "other": "Before each move: his checks, captures and threats first, then yours.",
+      "threat": "Before every move ask: what does he want? Then make the move that stops it.",
+      "deep_me": "Before you play a move in your head, look at his checks, captures and threats after it.",
+      "deep_him": "Calculate his best answer, not the one you hope for."
+    },
+    "question": {
+      "checks": "Before you move, ask yourself: what checks do I have?",
+      "captures": "Before you move, ask yourself: what can I take?",
+      "threats": "Before you move, ask yourself: what can I attack?",
+      "defend": "Before you move, ask yourself: what is my opponent threatening?",
+      "blunder": "Before you move, ask yourself: after my move, what can my opponent take, check or threaten?"
+    },
+    "pz": {
+      "after": "After {moves}, ",
+      "opponent": "your opponent",
+      "punish": "Your move was a mistake: {move}. Your winning chances fell from {before} to {after}.",
+      "punish_plain": "Your move was a mistake: {move}.",
+      "punish_end": "The game ended right after it.",
+      "punish_found": "Your opponent found the answer: {move}.",
+      "punish_missed": "Your opponent missed it and played: {move}.",
+      "win_you": "Your winning chances after it: {pct}.",
+      "win_you_sac": "You give up material, but come out with {pct} winning chances.",
+      "win_him": "His winning chances after it: {pct}.",
+      "win_him_sac": "He gives up material, but comes out with {pct} winning chances.",
+      "idea": {
+        "line": "The best move: {move}. Step through Stockfish's whole line below.",
+        "mate": "The line below ends in checkmate.",
+        "mate_back": "The line below ends in checkmate on the back rank: the king is shut in behind its own pieces.",
+        "mate_start": "This is the start of the road to checkmate.",
+        "fork_king": "{before}{piece} goes to {square}, gives check and at the same time attacks {target}.",
+        "fork": "{before}{piece} goes to {square} and attacks {a} and {b} at the same time.",
+        "pin": "{before}{piece} on {square} pins {front} in front of {back}.",
+        "skewer": "{before}{piece} on {square} attacks {front}, and {back} stands behind it on the same line.",
+        "discovered": "{before}{move}, and that opens the line of {piece} on {square} toward {target}.",
+        "take_free": "{before}{piece} takes {victim}.",
+        "take_trade": "{before}{piece} takes {victim}, and the exchange pays off.",
+        "trap": "{before}{piece} goes to {square} and attacks {victim}."
+      },
+      "escape": {
+        "no_square": "The king has no square to run to.",
+        "forced_mate": "Stockfish sees a forced mate in {n} moves.",
+        "king_first": "The king has to get out of check first, and then {target} falls.",
+        "king_first_many": "The king has to get out of check first, and then one of the attacked pieces falls.",
+        "no_single": "No single move saves both.",
+        "pin_king": "If {front} moves off the line, the king is in check, and that's not allowed.",
+        "pin_open": "If {front} moves, {back} behind it is open to attack.",
+        "skewer_king": "The king has to move out of check, and {back} falls.",
+        "skewer_value": "{front} is worth more, so it has to run, and {back} falls.",
+        "two_threats": "Two threats at once: there's no answer to both.",
+        "undefended": "{victim} isn't defended at all.",
+        "outnumbered": "{victim} is attacked {attackers} and defended only {defenders}.",
+        "no_safe": "{victim} has no safe square to run to."
+      },
+      "clue": {
+        "blunder_line": "After {move}, your opponent has the line below.",
+        "hang_free_put": "{move}, and nothing defended that square: {taker} could take it.",
+        "hang_free_left": "{move}, and that left {victim} with nothing defending it: {taker} could take it.",
+        "hang_cheap_put": "{move}, where {cheap} could take it: even if the square is defended, {cheap_bare} is worth much less.",
+        "hang_cheap_left": "{move}, and {cheap} could take {victim}: even if it's defended, {cheap_bare} is worth much less.",
+        "hang_outnumbered_put": "{move}, where it was defended {defenders} but attacked {attackers}: {taker} could take it.",
+        "hang_outnumbered_left": "{move}, and {victim} was defended {defenders} but attacked {attackers}: {taker} could take it.",
+        "allowed": "{move}, and that allowed this: {sentence}",
+        "recapture": "Your opponent just took on {square}: take back.",
+        "back_rank": "The king on {king} has no escape on the back rank: its own pieces block it.",
+        "king_boxed": "The king on {king} had no escape squares.",
+        "king_squares_1": "The king on {king} had only one square to run to.",
+        "king_squares_2": "The king on {king} had only two squares to run to.",
+        "king_squares_n": "The king on {king} had only {n} squares to run to.",
+        "fork_squares": "{a} and {b} could both be attacked from one square: {square}.",
+        "same_line": "{a} and {b} were on the same line.",
+        "same_diagonal": "{a} and {b} were on the same diagonal.",
+        "blocker": "{mover} was blocking the line of {line_piece}: as soon as it moves, the line opens.",
+        "came_to": "The last move brought {piece} to {square}: was it really defended?",
+        "loose": "{target} wasn't defended enough.",
+        "loose_free": "{target} wasn't defended at all.",
+        "stuck": "{target} was stuck: one safe square or none.",
+        "king_only": "{square} was defended only by the king.",
+        "had_check": "You had a check: {move}.",
+        "had_capture": "You had a capture: {move}.",
+        "last_capture": "Your opponent just captured on {square}: after a capture, look at what's left loose.",
+        "last_move": "The last move was to {square}: start there and see what it changed."
+      }
+    }
+  },
+  "three": {
+    "title": "3 things this week",
+    "sub": "What costs you most in your {tc} games of the last {days} days, and how to work on it.",
+    "why_label": "Why it matters",
+    "how_label": "How to work on it",
+    "why": "It costs you {points} points of winning chances per 100 {tc} games.",
+    "why_type": "{share}% of it: {type}.",
+    "why_family": "{share}% of it in one opening: {family}.",
+    "example": "See it in your game of {date} (move {move})",
+    "strength": "Your strength",
+    "strength_score": "{skill}: {score} (50 = players at your level).",
+    "strength_cost": "{skill} costs you only {points} points per 100 {tc} games.",
+    "what": {
+      "hanging": "Stop leaving pieces hanging",
+      "tactics": "See his tactics before they happen",
+      "openings": "Get out of the opening in one piece",
+      "converting": "Finish your won games",
+      "defending": "Hold on when you're worse",
+      "endgames": "Win more endgames",
+      "time": "Keep time on your clock"
+    },
+    "rule": {
+      "tactics": "Before every move: his checks, captures and threats first, then yours.",
+      "openings": "In the first 10 moves: a new piece each move, castle early, and ask what each of his moves attacks.",
+      "converting": "When you're winning: stop his counterplay first, trade pieces (not pawns), and don't rush.",
+      "defending": "When you're worse: keep pieces on, make it long and tricky, and never resign a fast game.",
+      "endgames": "In the endgame: bring your king to the middle and push your passed pawn.",
+      "time": "Play the moves you know fast and save time for the hard moments; low on time, play safe and simple."
+    },
+    "trend": "Your last 8 weeks (lower is better)"
+  },
+  "fit": {
+    "title": "Openings that fit your style",
+    "sub": "Instead of the Caro-Kann: openings that play to your strengths and give your weaknesses fewer chances, as White and as Black.",
+    "groups": {
+      "e4": "Against 1.e4",
+      "d4": "Against 1.d4",
+      "white": "As White"
+    },
+    "level": "At your level",
+    "target": "At your target",
+    "strong": "2200+ players",
+    "theory": "To know",
+    "theory_value": "{moves} moves ({positions} positions)",
+    "mine": "Your games",
+    "mine_value": "{n} games, you score {score}",
+    "mine_none": "none yet",
+    "vs_now": "(yours now, {name}: {score})",
+    "learn": "Learn it",
+    "stop": "Stop learning it",
+    "explore": "Show in the explorer",
+    "learning": "Learning it",
+    "chosen": "{name}: {n} positions to learn join Today's puzzles. Your old answer's cards are put away.",
+    "stopped": "Stopped. Your old cards come back with the next update.",
+    "special_title": "For special situations",
+    "special": {
+      "london_title": "One setup as White:",
+      "london": "{a}: the same {moves} moves against everything, lost early in only {loss} of games at your level.",
+      "quick_black_title": "A quick-win weapon as Black:",
+      "quick_black": "{a}: wins before move 25 in {win} of games at your level, but loses early in {loss}. You already lose early twice as often as others: keep it for a game you must win.",
+      "quick_white_title": "A quick-win weapon as White:",
+      "quick_white": "{a}: wins before move 25 in {win} of games at your level (you'd get it in {reach} of your 1.e4 games), but loses early in {loss}. Keep it for a game you must win.",
+      "system_title": "One setup for everything:",
+      "system": "{a} against 1.e4 ({sa}) and {b} against 1.d4 ({sb}): the same pieces on the same squares, good for bullet."
+    },
+    "honest_title": "Read this first: what these picks can't know",
+    "honest": {
+      "style": "\"Fits your style\" is an estimate: the picks come from your skill numbers and from other players' games, not from reading how you think.",
+      "new": "The app hasn't seen you play a new opening yet: its numbers are other players'. After a few weeks, your own games with it show here.",
+      "hanging": "Most of what your openings cost comes from pieces left hanging ({share}% of it), not from the Caro-Kann itself (your Caro-Kann: {caro}). A new opening won't fix that; the puzzles will.",
+      "hanging_plain": "Most opening losses at your level come from pieces left hanging, not from the opening itself. A new opening won't fix that; the puzzles will.",
+      "dip": "A switch costs some rating at first: expect your first games with it to go worse while you learn it."
+    },
+    "compare_title": "Compare every answer",
+    "level_short": "Your level",
+    "theory_short": "Moves to know",
+    "mine_short": "Yours",
+    "names": {
+      "caro": "Caro-Kann Defense (1...c6)",
+      "scandinavian": "Scandinavian Defense (1...d5)",
+      "french": "French Defense (1...e6)",
+      "e5": "1...e5, the open games",
+      "sicilian": "Sicilian Defense (1...c5)",
+      "pirc": "Pirc Defense (1...d6)",
+      "modern": "Modern Defense (1...g6)",
+      "alekhine": "Alekhine's Defense (1...Nf6)",
+      "d4_d5": "1...d5, the Queen's Gambit lines",
+      "d4_nf6": "1...Nf6, the Indian defenses",
+      "dutch": "Dutch Defense (1...f5)",
+      "d4_g6": "1...g6, the King's Indian / Modern setup",
+      "d4_e6": "1...e6",
+      "w_e4": "1.e4",
+      "w_d4": "1.d4",
+      "w_c4": "1.c4, the English Opening",
+      "w_nf3": "1.Nf3, the Réti",
+      "stafford": "Stafford Gambit (1...e5 2.Nf3 Nf6 3.Nxe5 Nc6)",
+      "englund": "Englund Gambit (1...e5)",
+      "london": "London System (1.d4 and Bf4)",
+      "italian": "Italian Game",
+      "scotch": "Scotch Game",
+      "ruy": "Ruy Lopez",
+      "vienna": "Vienna Game",
+      "queens_gambit": "Queen's Gambit",
+      "kings_gambit": "King's Gambit",
+      "danish": "Danish Gambit"
+    },
+    "style_title": "Your style (an estimate from your last {n} bullet and blitz games)",
+    "style_long": "When a game goes long (move 40+) you score {w} as White and {b} as Black; players at your level score {lw} and {lb} there.",
+    "style_loss": "You lose {w} (White) and {b} (Black) of your games before move 25; players at your level lose {lw} and {lb}.",
+    "style_fit": "So what fits you: solid openings that keep the game going and are rarely lost early, where your strengths (long games, endgames, the clock) decide. Gambits and traps do the opposite: more games end early, both ways.",
+    "style_fit_plain": "The picks weigh the score at your level with how often each opening is lost early and how often it goes long.",
+    "fit_line": "Your expected score with your style: {fit}",
+    "loss": "Lost before move 25",
+    "long": "Reaches move 40",
+    "vs_avg": "{v} (average {avg})",
+    "same_setup": "Both answers are one setup: ...g6, ...Bg7, ...d6, ...Nf6 and castle, against 1.e4 and 1.d4 alike: fast to play, few early losses, long games.",
+    "fit_short": "Fits you",
+    "loss_short": "Lost early",
+    "long_short": "Move 40+",
+    "reach": "(you'd get it in {reach})"
+  },
+  "milestones": {
+    "title": "Milestones",
+    "sub": "The days you reached them, and how far the next ones are.",
+    "rating": "{tc} {n}",
+    "games": "{n} games",
+    "play_streak": "{n} days in a row playing",
+    "puzzles": "{n} puzzles answered",
+    "ladder": "Beat Maia {n}",
+    "session": "A whole Today's 20 minutes",
+    "to_go": "{have} of {need}"
   }
 }

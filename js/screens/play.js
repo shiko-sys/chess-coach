@@ -6,6 +6,7 @@
 // moves in normal games before they go to the bot. The Maia ladder (extras step 15, ladder.js, app/ladder.py) is one more
 // opponent: base Maia-3 at 1100-1900, a win opens the next level; no coach and no pop quiz there, an optional clock.
 
+import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
 import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
@@ -18,7 +19,7 @@ import { face, laptopXp, playMood, xpInfo } from "../cat.js";
 import * as PO from "../playout.js";
 import * as LD from "../ladder.js";
 import * as EG from "./endgames.js";
-import { threatText } from "../why.js";
+import { lessonBox, sureLesson, threatLesson } from "../lesson.js";
 
 let ctx = null;
 let board = null;
@@ -42,6 +43,7 @@ const QUIZ_MARGIN = 5;  // a punishing move within this many points of Stockfish
 const QUIZ_HABIT = 0.25;  // how often a quiz is a habit question instead (when there is one for it)
 let ladder = null;      // the Maia ladder (extras step 15): { data: /api/ladder, last: the game just finished }
 let ladderGame = null;  // the ladder game on the board: { id, elo, clock, saved }
+let catClock = false;  // the cat is watching my low clock
 let catFace = null;     // extras step 17: the cat in the game card (cat.js face)
 let catPrev = null;     // { id, after }: my winning chances after my last move, for the cat's "good find"
 // the ladder's clocks: only mine runs (the bot answers at once), as in the play-outs; style = the bot's time class
@@ -260,7 +262,7 @@ function catReact(verdict, id, mood = null) {
   if (!verdict || !S || S.id !== id || !catWatch()) return;
   const before = catPrev && catPrev.id === id ? catPrev.after : null;
   catPrev = { id, after: verdict.after };
-  if (verdict.brilliant) beatDrop();
+  if (verdict.brilliant) { beatDrop(); celebrate({ big: true }); }
   const m = verdict.brilliant ? "party" : mood || playMood(verdict, before);
   if (m && catFace) catFace.mood(m);
 }
@@ -446,7 +448,7 @@ async function checkMove(uci, dropped) {
   catReact(verdict, S.id);
   if (!verdict || !verdict.flag) { send(uci, dropped); return; }
   c.stopped += 1;
-  c.pending = { uci };
+  c.pending = { uci, verdict, why: false };
   sent = null;
   saveCoach(c);
   draw(false);
@@ -477,13 +479,17 @@ function drawCoach() {
   if (box.hidden) return;
   const out = [el("h3", null, t("play.coach.title"), " ", helpButton("play_coach"))];
   if (c && c.pending) {
+    const lesson = c.pending.why ? sureLesson(c.pending.verdict) : [];  // phase 11: "Why?" (the right move stays yours to find)
     out.push(el("p", "pz-verdict bad", t("play.coach.sure")),
       el("div", "pz-actions", el("button", { class: "btn", type: "button", onclick: () => coachAnswer(true) }, t("play.coach.play_it")),
-        el("button", { class: "btn primary", type: "button", onclick: () => coachAnswer(false) }, t("play.coach.take_back"))));
+        el("button", { class: "btn primary", type: "button", onclick: () => coachAnswer(false) }, t("play.coach.take_back")),
+        c.pending.verdict && c.pending.verdict.fen ? el("button", { class: "btn", type: "button",
+          onclick: () => { c.pending.why = !c.pending.why; draw(false); } }, t(c.pending.why ? "play.coach.why_hide" : "play.coach.why")) : null));
+    if (lesson.length) out.push(lessonBox(lesson, { title: false }));
   } else if (c && c.checking) {
     out.push(el("p", "note", t("play.coach.checking")));
   } else if (coachOn() && S.to_move === "user") {
-    if (c && c.threat && c.threat.ply === S.moves.length) for (const line of threatText(c.threat)) out.push(el("p", null, line));
+    if (c && c.threat && c.threat.ply === S.moves.length) out.push(lessonBox(threatLesson(c.threat), { title: false }));
     else out.push(el("button", { class: "btn", type: "button", disabled: busy || null, onclick: askThreat }, t("play.coach.threat")));
   }
   if (c && (c.moves || c.stopped)) out.push(el("p", "fine", t("play.coach.counts", { moves: n(c.moves), stopped: n(c.stopped), back: n(c.back) })));
@@ -538,7 +544,10 @@ function draw(animate) {
   const c = coach && coach.id === S.id ? coach : null;
   const mine = c && c.pending ? c.pending.uci : sent;  // my move waits for "Play it" / "Take it back" (step 22) or the server
   if (mine) {
-    board.set({ fen: placement(apply(position(S.board), mine)), last: mine });
+    const why = c && c.pending && c.pending.why && c.pending.verdict && c.pending.verdict.allowed;  // his answer, as an arrow
+    const reply = why && why.moves && why.moves[0] ? why.moves[0][0] : null;
+    board.set({ fen: placement(apply(position(S.board), mine)), last: mine,
+      arrows: reply ? [{ from: reply.slice(0, 2), to: reply.slice(2, 4), kind: "bad", dashed: true }] : [] });
     board.disable();
   } else {
     const threat = c && c.threat && c.threat.uci && c.threat.ply === S.moves.length ? c.threat.uci : null;  // "What does he threaten?"
@@ -602,6 +611,7 @@ async function saveLadder() {
     const outcome = S.over.result === "1/2-1/2" ? "draw" : S.over.result === mine ? "win" : "loss";
     const aborted = S.over.result === "*" && S.moves.length < 2;  // ended before it started: not logged (app/ladder.py)
     ladder = { data, last: aborted ? null : { elo: g.elo, outcome, badge: data.new_badge } };
+    if (data.new_badge) celebrate({ big: true });  // a ladder level beaten for the first time
     if (data.new_badge && data.next) choice.level = data.next;
   } catch (error) {
     toast(error.message, true);
@@ -677,6 +687,10 @@ function tickClock() {
   parts.clock.hidden = false;
   parts.clock.textContent = mmss(left);
   parts.clock.classList.toggle("low", left < 10);
+  if (catFace && running && left < 10 !== catClock) {  // 2026-12-12: the cat watches my clock when it runs low
+    catClock = left < 10;
+    catFace.mood(catClock ? "clock" : "idle", 0);
+  }
   if (running && left <= 0) flag();
 }
 

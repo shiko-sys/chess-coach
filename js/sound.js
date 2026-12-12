@@ -5,13 +5,48 @@ import { look } from "./look.js";
 
 let audio = null;
 
+// The sound styles (Settings > Look, 2026-12-12): "wood" (the tock below), "soft" (round sine taps) and "retro" (8-bit
+// square blips). Off is the Sounds switch.
+export const SOUND_PACKS = ["wood", "soft", "retro"];
+
+function ctx() {
+  audio = audio || new AudioContext();
+  if (audio.state === "suspended") audio.resume();
+  return audio;
+}
+
+// One tone: type, start and end pitch, loudness, length (s), start time offset.
+function tone(type, from, to, loud, length, at = 0) {
+  const a = ctx(), t = a.currentTime + at;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + length);
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.exponentialRampToValueAtTime(loud, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + length);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + length + 0.02);
+}
+
 export function play(kind = "move") {
-  const { sound, volume } = look();
+  const { sound, volume, sounds } = look();
   if (!sound || !volume) return;
   try {
-    audio = audio || new AudioContext();
-    if (audio.state === "suspended") audio.resume();
-    const t = audio.currentTime;
+    if (sounds === "soft") {  // round taps: a low sine, a higher one for a capture, a bell for check and the end
+      tone("sine", kind === "capture" ? 330 : 440, kind === "capture" ? 250 : 380, volume * 0.5, 0.16);
+      if (kind === "check" || kind === "end") tone("sine", kind === "end" ? 784 : 988, kind === "end" ? 784 : 988, volume * 0.22, 0.5, 0.03);
+      return;
+    }
+    if (sounds === "retro") {  // 8-bit blips
+      tone("square", kind === "capture" ? 330 : 523, kind === "capture" ? 196 : 523, volume * 0.12, 0.07);
+      if (kind === "capture") tone("square", 196, 98, volume * 0.1, 0.08, 0.06);
+      if (kind === "check" || kind === "end") for (const [i, f] of [[0, 659], [1, 880]]) tone("square", f, f, volume * 0.1, 0.08, 0.06 + i * 0.08);
+      return;
+    }
+    const a = ctx();
+    const t = a.currentTime;
     const loud = volume * (kind === "capture" ? 1.25 : 1);
     const length = 0.055;
     const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * length), audio.sampleRate);
@@ -49,6 +84,18 @@ export function play(kind = "move") {
       ping.start(t + 0.02);
       ping.stop(t + 0.36);
     }
+  } catch (e) { /* no audio on this device */ }
+}
+
+// A short rising chime for the moments worth a small celebration (celebrate.js), in the chosen sound style.
+export function chime() {
+  const { sound, volume, sounds } = look();
+  if (!sound || !volume) return;
+  try {
+    const notes = [523.25, 659.25, 783.99, 1046.5];  // C E G C
+    const type = sounds === "retro" ? "square" : sounds === "soft" ? "sine" : "triangle";
+    const loud = volume * (sounds === "retro" ? 0.08 : 0.22);
+    notes.forEach((f, i) => tone(type, f, f, loud, sounds === "retro" ? 0.1 : 0.45, i * 0.085));
   } catch (e) { /* no audio on this device */ }
 }
 

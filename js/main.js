@@ -145,6 +145,7 @@ async function reloadData() {
     ctx.data = await api.data();
     // The mistake types' names come with the numbers, in English: every screen shows them in the app's language.
     ctx.data.motif_labels = Object.fromEntries(Object.entries(ctx.data.motif_labels || {}).map(([key, name]) => [key, T(name)]));
+    await (await import("./screens/fit.js")).sync(ctx);  // phase 11: an opening chosen since the numbers were made
   } catch (error) {
     ctx.data = null;
   }

@@ -1,19 +1,19 @@
 // Today: today's puzzles and the one thing to work on (the first weakness of the coach's notes and its number),
 // with today's tasks from the coach's weekly plan. "Start puzzles" opens the puzzle board (#today/puzzles).
 
+import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
-import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, toast, toggle } from "../dom.js";
-import { locale, openingAr, t } from "../i18n.js";
+import { ago, arText, el, fixed, fmtDate, helpButton, iso, n, pct, svgEl, toast, toggle } from "../dom.js";
+import { has, locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
-import { focusOf, strengthOf, todaysPlan } from "../coach.js";
 import { didToday } from "../daily.js";
 import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel, calcParts, day, finishLine, numbered, payloadState,
   placement, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
 import { look } from "../look.js";
 import { readCodes, showCodes } from "../sync.js";
 import { beatDrop, HARD_PUZZLE, play as playSound } from "../sound.js";
-import * as PO from "../playout.js";
 import { threatText, whyText } from "../why.js";
+import { lessonBox, puzzleLesson, reviewLesson, wantLesson } from "../lesson.js";
 import * as AN from "./analysis.js";
 import * as SP from "./sprint.js";
 import * as DS from "./deep.js";
@@ -22,6 +22,8 @@ import { grew, laptopXp, reactRow, todayRow, XP, xpInfo } from "../cat.js";
 import * as RUN from "../session.js";
 import { loadProof } from "../proof.js";
 import * as SS from "./session.js";
+import { trainerOf } from "./skills.js";
+import { ruleKey, threeThings, titleKey, trend } from "../three.js";
 
 let ctx = null;
 let trainer = null;
@@ -133,13 +135,21 @@ function headerRight() {
   return el("div", "top-right", status, button);
 }
 
+// 2026-12-12: one short chess fact a day (the language file's list, the same one all day, a new one tomorrow).
+function factLine(now) {
+  const list = t("today.fact.list");
+  if (!Array.isArray(list) || !list.length) return null;
+  const dayNumber = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000);
+  return el("p", "fact", el("span", "fact-lbl", "★ " + t("today.fact.label")), " ", list[dayNumber % list.length]);
+}
+
 function renderOverview(main) {
   const now = new Date();
   main.append(el("header", "top",
     el("div", null, el("p", "kicker", `${now.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })} · ${greeting()}`),
-      el("h1", null, t("today.title"))),
+      el("h1", null, t("today.title")), factLine(now)),
     headerRight()));
-  main.append(el("div", "today", stepsCard(), puzzlesCard(), focusCard(), planCard(), playoutCard(), habitCard()));
+  main.append(el("div", "today", stepsCard(), threeCard(), puzzlesCard(), trainersCard(), habitCard()));
 }
 
 // "Where do I start?" (the user, 2026-12-04): Today's 20 minutes (trainer step 31, screens/session.js) is the one start:
@@ -193,29 +203,6 @@ function habitCard() {
   return card;
 }
 
-// The play-out trainer (trainer step 5, laptop only): how many positions are due again today and how many are new.
-function playoutCard() {
-  if (api.PHONE || !ctx.data.playout || !(ctx.state.bot || {}).installed) return null;
-  const card = el("article", "card");
-  card.append(el("div", "card-head", el("div", null, el("h2", null, t("today.po_title")), el("p", "sub", t("today.po_sub"))),
-    helpButton("po_today")));
-  const body = el("div", "split");
-  card.append(body);
-  PO.loadState().then((state) => {
-    const [finish, save] = PO.KINDS.map((kind) => PO.queue(ctx.data, state, kind));
-    body.replaceChildren(
-      el("div", null, el("span", "lbl", t("today.po_due")), el("b", null, n(finish.due.length + save.due.length))),
-      el("div", null, el("span", "lbl", t("today.po_new")), el("b", null, n(finish.fresh.length + save.fresh.length))));
-    const kind = finish.due.length || !save.due.length ? "finish" : "save";
-    card.append(el("div", "pz-actions",
-      el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("play", kind) }, t("today.po_open")),
-      // trainer step 13: a game against Gojo bot with the pop quiz switched on
-      el("button", { class: "btn", type: "button", onclick: () => ctx.saveSettings({ training: { pop_quiz: true } })
-        .then(() => { ctx.quizMe = true; ctx.go("play"); }).catch(() => {}) }, t("play.quiz.me")), helpButton("pop_quiz")));
-  });
-  return card;
-}
-
 function puzzlesCard() {
   const plan = trainer.plan(), set = trainer.set;
   const left = plan.due.length + plan.fresh.length, done = trainer.doneToday();
@@ -254,7 +241,7 @@ function puzzlesCard() {
         t("puzzles.more", { n: Math.min(set.new_per_day, plan.unseen.length) })));
     }
   }
-  card.append(el("div", "pz", mini, info), syncRow(), blindRow(), sprintRow());
+  card.append(...[el("div", "pz", mini, info), syncRow(), blindRow(), sprintRow()].filter(Boolean));  // append() writes a null as "null"
   if (set.top_motif && ctx.data.motif_labels && ctx.data.motif_labels[set.top_motif]) {
     const motif = ctx.data.motif_labels[set.top_motif].toLowerCase();
     card.append(el("div", "pz-foot", el("span", "spark", "✦"),
@@ -328,111 +315,85 @@ function firstLine(next) {
     rating: next.opp_rating ? ` (${n(next.opp_rating)})` : "", color: t("puzzles." + next.color) });
 }
 
-// Trainer step 8: the biggest clear gap between me and players at my target level (Progress > Me vs others) is the one
-// thing to work on; without a comparison, the coach's focus.
-const cmpValue = (unit, v) => (v == null ? "–" : unit === "pct" ? v + "%" : String(v));  // as Progress > Me vs others
-
-function gapCard(g) {
-  const card = el("article", "card focus");
-  card.append(el("div", "card-head", el("span", "eyebrow", t("today.focus")), helpButton("focus_gap")));
-  card.append(el("h2", "focus-title", `${t("compare.metrics." + g.key)} (${t("scopes." + g.tc)})`), el("p", "why", t("compare.top_why." + g.against)));
-  const rows = [["me", g.me], ["level", g.level], ["target", g.target]].filter(([, v]) => v != null);
-  const most = Math.max(...rows.map(([, v]) => v), 1e-9);
-  const unit = g.unit === "per100" ? t("compare.units.per100") : "";
-  card.append(el("div", "cmp-bars", ...rows.map(([who, v]) => el("div", "cmp-bar" + (who === "me" ? " me" : ""),
-    el("span", "lbl", t("compare.who." + who)), el("span", "track", el("i", { style: { width: Math.max(2, (v / most) * 100) + "%" } })),
-    el("b", null, cmpValue(g.unit, v))))));
-  if (unit) card.append(el("p", "fine", t("compare.metrics." + g.key) + " " + unit));
-  const rep = ctx.data.repertoire;
-  if (g.key === "opening" && rep) {  // trainer step 20: the opening gap points to my repertoire
-    const gone = rep.left, most = Object.entries(gone.moves || {}).sort((a, b) => b[1] - a[1])[0];
-    if (gone.games) card.append(el("p", "why", t("today.rep_left", { games: n(gone.games), checked: n(gone.checked), days: gone.days, move: most ? most[0] : "?" })));
-    card.append(el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("review", "openings") }, t("today.rep_open")));
-  }
-  keepPart(card, "compare");
-  card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "compare") }, t("compare.see_all")),
-    el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
-  return card;
-}
-
-function focusCard() {
-  const gap = ctx.data.compare && ctx.data.compare.top;
-  if (gap) return gapCard(gap);
-  const card = el("article", "card focus");
-  card.append(el("div", "card-head", el("span", "eyebrow", t("today.focus")), helpButton("focus")));
-  const f = focusOf(ctx.data);
-  if (!f) {
-    card.append(el("p", "fine", t("today.focus_none")));
-    return card;
-  }
-  card.append(arText("h2", f.weakness.title, "ar focus-title"), arText("p", f.why, "why"));
-  if (f.metric && f.value != null) {
-    const scope = t("scopes." + f.scope);
-    const unit = f.share ? "%" : "";
-    const leftToGo = Math.abs(f.goal - f.value);
-    const width = f.share ? f.value : Math.min(100, (f.value / Math.max(f.goal, f.value) / 1.25) * 100);
-    const mark = f.share ? f.goal : Math.min(100, (f.goal / Math.max(f.goal, f.value) / 1.25) * 100);
-    const helpKey = f.metric === "top_motif" ? "top_motif_rate" : f.metric;
-    card.append(el("div", "metric",
-      el("div", "metric-top", el("span", "num", f.shown), helpButton(helpKey, { goal: f.goal + unit }),
-        el("span", "chip " + (f.reached ? "good" : ""), f.reached ? t("today.reached") : t("today.goal", { goal: f.goal + unit }))),
-      el("p", "metric-label", t(`metrics.${f.metric}.label`, { scope: scope.toLowerCase() })),
-      el("div", "goalbar", el("i", { style: { width: width + "%" } }), el("b", { style: { left: mark + "%" } })),
-      el("p", "fine", t("today.focus_fine", { scope, base: f.base ? t(`metrics.${f.metric}.base`, { n: f.base }) : "" }) +
-        (f.reached ? "" : " · " + t("today.to_go", { left: (Math.round(leftToGo * 10) / 10) + (f.share ? t("today.points") : "") })))));
-  }
-  if (f.advice) card.append(el("div", { class: "rule", dir: "rtl", lang: "ar" }, el("span", "rule-lbl", t("today.advice")), arText("p", f.advice)));
-  keepPart(card, "coach");
-  card.append(el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.read_notes")));
-  return card;
-}
-
-// "Fix the bad, build on the good" (the user, 2026-12-04): under the one thing to work on, what I do well, from the
-// same place as it (the two places measure differently: next to other players, or my phases next to each other, so
-// mixed they can disagree): the clearest strength of Me vs others, or the coach's first strength.
-function keepPart(card, from) {
-  const s = from === "compare" && ctx.data.compare ? (ctx.data.compare.strengths || [])[0] : null;
-  const coach = s ? null : strengthOf(ctx.data);
-  if (!s && !coach) return;
-  const box = el("div", "keep", el("span", "eyebrow", t("today.keep")));
-  if (s) {
-    const unit = s.unit === "per100" ? " " + t("compare.units.per100") : "";
-    box.append(el("h3", null, `${t("compare.metrics." + s.key)} (${t("scopes." + s.tc)})`),
-      el("p", "why", t("today.keep_line", { me: cmpValue(s.unit, s.me) + unit, who: t("compare.who." + s.against).toLowerCase(),
-        them: cmpValue(s.unit, s[s.against]) + unit })));
-  } else {
-    box.append(arText("h3", coach.title, "ar"));
-    if (coach.why) box.append(arText("p", coach.why, "why"));
-  }
-  card.append(box);
-}
-
-function planCard() {
-  const plan = todaysPlan(ctx.data);
-  const card = el("article", "card plan");
-  const weekday = new Date().toLocaleDateString(locale(), { weekday: "long" });
-  card.append(el("div", "card-head", el("div", null, el("h2", null, t("today.plan")), el("p", "sub", t("today.plan_sub", { day: weekday }))),
-    helpButton("plan")));
-  if (!plan || !plan.tasks.length) {
-    card.append(el("p", "fine", plan ? t("today.plan_none") : t("today.focus_none")));
-    return card;
-  }
-  const key = "chess-coach-plan";
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { saved = {}; }
-  if (saved.day !== day()) saved = { day: day(), done: [] };
-  const list = el("ul", { dir: "rtl", lang: "ar" });
-  plan.tasks.forEach((task, i) => {
-    const box = el("input", { type: "checkbox", class: "check" });
-    box.checked = saved.done.includes(i);
-    box.addEventListener("change", () => {
-      saved.done = box.checked ? [...new Set([...saved.done, i])] : saved.done.filter((x) => x !== i);
-      try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) { /* fine */ }
-    });
-    list.append(el("li", null, el("label", null, box, iso(el("span"), task))));
+// Phase 11 (step 34): "3 things this week" (ui/js/three.js): the three skills that cost me most in my main time class,
+// each with what it is, why it matters (a number from my games and one of them opened at that move) and how to work on
+// it (a rule and the trainer's button), with a strength next to them. It replaces the coach's old focus and plan cards.
+function threeCard() {
+  const S = ctx.data.skills, three = S && S.cost ? threeThings(S) : null;
+  if (!three) return null;
+  const labels = ctx.data.motif_labels || {}, tc = t("scopes." + three.tc);
+  const card = el("article", "card three");
+  card.append(el("div", "card-head", el("div", null, el("h2", null, t("three.title")),
+    el("p", "sub", t("three.sub", { tc, days: S.rules.days }))), helpButton("skill_cost", { days: S.rules.days })));
+  const list = el("ol", "three-list");
+  three.items.forEach((it, i) => {
+    const why = [t("three.why", { points: fixed(it.points, 1), tc })];
+    if (it.key === "openings" && it.family) why.push(t("three.why_family", { family: openingAr(it.family[0]) || it.family[0], share: it.family[1] }));
+    else if (it.type && it.type[0] !== "other") why.push(t("three.why_type", { type: String(labels[it.type[0]] || it.type[0]).toLowerCase(), share: it.type[1] }));
+    const ex = it.example, go = trainerOf(it.key, ctx);
+    const exText = ex ? t("three.example", { date: fmtDate(ex.date, { day: "numeric", month: "short" }),
+      move: `${Math.ceil(ex.ply / 2)}${ex.ply % 2 ? "." : "..."} ${ex.san}` }) : null;
+    const exNode = !ex ? null : api.PHONE ? el("p", "fine", exText) : el("button", { class: "link three-game", type: "button",
+      onclick: () => { ctx.openGame = { id: ex.id, ply: ex.ply }; ctx.go("review", "games"); } }, exText);
+    list.append(el("li", "three-item",
+      el("div", "three-what", el("span", "three-num", String(i + 1)),
+        el("div", null, el("h3", null, t(titleKey(it))), el("span", "three-skill", t("skills.names." + it.key)))),
+      el("div", "three-why", el("span", "three-lbl", t("three.why_label")), ...why.map((w) => el("p", null, w)), exNode),
+      trendBox(trend(S, three.tc, it.key)),
+      el("div", "three-how", el("span", "three-lbl", t("three.how_label")), el("p", null, t(ruleKey(it, has))),
+        go ? el("button", { class: "btn small primary", type: "button", onclick: () => ctx.go(go[0], go[1]) }, t("skills.go." + go[2].split(".").pop())) : null)));
   });
   card.append(list);
+  const st = three.strength;
+  if (st) card.append(el("p", "three-strength", el("span", "chip good", t("three.strength")), " ",
+    st.score != null ? t("three.strength_score", { skill: t("skills.names." + st.key), score: Math.round(st.score) })
+      : t("three.strength_cost", { skill: t("skills.names." + st.key), points: fixed(st.points, 1), tc })));
   return card;
+}
+
+// The last 8 weeks of a skill as small bars (lower is better), the newest on the end.
+function trendBox(weeks) {
+  const known = weeks.filter((w) => w.rate != null);
+  if (known.length < 3) return null;
+  const top = Math.max(...known.map((w) => w.rate)) || 1;
+  const svg = svgEl("svg", { viewBox: "0 0 80 24", class: "three-spark", "aria-hidden": "true" });
+  weeks.forEach((w, i) => {
+    if (w.rate == null) return;
+    const h = Math.max(2, Math.round((w.rate / top) * 22));
+    svg.append(svgEl("rect", { x: i * 10 + 1, y: 24 - h, width: 7, height: h, rx: 1.5, class: i === weeks.length - 1 ? "now" : "" }));
+  });
+  return el("div", "three-trend", svg, el("span", null, t("three.trend")));
+}
+
+// Phase 11 (step 34): every trainer in one place, by what it trains (the rarely used ones lived on many screens).
+const TRAINER_GROUPS = [
+  ["tactics", [["puzzles", "today", "puzzles"], ["sprint", "today", "sprint"], ["deep", "today", "deep"]]],
+  ["openings", [["repertoire", "review", "openings"], ["after", "review", "after"], ["plans", "review", "plans"], ["guess", "review", "guess"]]],
+  ["endgames", [["finish", "play", "finish"], ["save", "play", "save"], ["endgames", "play", "endgames"]]],
+  ["games", [["ladder", "play", ""], ["quiz", "play", ""], ["scout", "review", "scout"], ["analysis", "review", "analysis"]]],
+];
+
+// Trainer step 13: a game against Gojo bot with the pop quiz switched on.
+const quizMe = () => ctx.saveSettings({ training: { pop_quiz: true } }).then(() => { ctx.quizMe = true; ctx.go("play"); }).catch(() => {});
+
+function trainersCard() {
+  const bot = !api.PHONE && Boolean((ctx.state.bot || {}).installed);
+  const can = (key, screen) => {
+    if (api.PHONE && (screen === "play" || ["guess", "scout", "analysis", "deep"].includes(key))) return false;
+    if (key === "sprint") return SP.available(ctx);
+    if (key === "deep") return DS.available(ctx);
+    if (["finish", "save"].includes(key)) return bot && Boolean(ctx.data.playout);
+    if (key === "ladder" || key === "quiz" || key === "endgames") return bot || (key === "endgames" && !api.PHONE);
+    return true;
+  };
+  const groups = TRAINER_GROUPS.map(([group, list]) => [group, list.filter(([key, screen]) => can(key, screen))]).filter(([, list]) => list.length);
+  if (!groups.length) return null;
+  return el("article", "card trainers",
+    el("div", "card-head", el("div", null, el("h2", null, t("today.trainers.title")), el("p", "sub", t("today.trainers.sub")))),
+    ...groups.map(([group, list]) => el("div", "tr-group", el("span", "tr-lbl", t("today.trainers.groups." + group)),
+      el("div", "tr-tiles", ...list.map(([key, screen, sub]) => el("button", { class: "tr-tile", type: "button",
+        onclick: () => (key === "quiz" ? quizMe() : sub ? ctx.go(screen, sub) : ctx.go(screen)) }, t("today.trainers.names." + key)))))),
+    el("p", "tr-foot", el("button", { class: "link", type: "button", onclick: () => ctx.go("progress", "coach") }, t("today.trainers.notes"))));
 }
 
 // ---------------------------------------------------------------- the puzzle board
@@ -622,7 +583,7 @@ function finish(right, uci, branch) {
   }
   finishLine(cur, right, uci, branch);
   lastAt = cur.at;
-  if (cur.answer.hard) beatDrop();
+  if (cur.answer.hard) { beatDrop(); celebrate({ big: true }); }
   else playSound(both ? "end" : "move");
   draw();
 }
@@ -704,7 +665,8 @@ function threatPanel() {
 
 // What he wants, in the words of Play's "What does he threaten?", and whether my move on his side was it.
 function threatWords(p) {
-  return threatText({ facts: p.threat.facts, san: p.threat.san });
+  const lesson = wantLesson(p);  // phase 11: in words
+  return lesson ? lesson[0].text.filter(Boolean) : threatText({ facts: p.threat.facts, san: p.threat.san });
 }
 
 function threatResult(c) {
@@ -744,7 +706,7 @@ function afterPanel() {
     detail = c.step > 1 ? t("puzzles.found_all", { n: c.step })
       : p.kind === "calc" ? t("puzzles.calc_right", { move: label(c.moves[c.moves.length - 1].san), n: p.depth })
       : p.kind === "foresight" ? t("puzzles.fs_right", { move: label(c.moves[0].san) })
-      : p.kind === "rep" ? t("puzzles.rep_right", { move: label(c.moves[0].san) })
+      : p.kind === "rep" ? t(p.learn ? "puzzles.learn_right" : "puzzles.rep_right", { move: label(c.moves[0].san) })
       : p.kind === "endgame" ? t("puzzles.eg_right", { move: label(c.moves[0].san), result: t("eg.results." + p.tb.goal) })
       : p.right.length > 1 ? t("puzzles.one_of_two", { move: label(c.moves[0].san) }) : t("puzzles.best", { move: label(c.moves[0].san) });
   } else if (a.uci == null) {
@@ -767,7 +729,7 @@ function afterPanel() {
       : a.uci != null ? t("puzzles.threat_stop", { move: label(c.wrong.san), right: mine }) : t("puzzles.threat_stop_shown", { right: mine });
   }
   if (p.kind === "rep" && a.uci != null && !a.right) {  // not a mistake: just not the move of my repertoire
-    detail = t("puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
+    detail = t(p.learn ? "puzzles.learn_wrong" : "puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
   }
   out.push(el("p", "pz-verdict " + verdict[1], verdict[0]));
   if (a.cat) out.push(reactRow(a.cat.stage, a.cat.mood, a.cat.xp, a.cat.grewTo));
@@ -788,7 +750,7 @@ function afterPanel() {
     }
   } else if (p.kind === "foresight") out.push(foresightBox(p, a));
   else if (p.kind === "rep") out.push(repBox(p));
-  else if (p.explain) out.push(explainBox(p.explain));
+  else if (p.explain) out.push(explainBox(p));
   else {
     const story = p.kind === "endgame"
       ? t("puzzles.eg_story", { move: label(p.played_san || "?"), from: t("eg.results." + p.tb.goal), to: t("eg.results." + p.tb.after) })
@@ -824,7 +786,12 @@ function foresightBox(p, a) {
   const box = el("div", "pz-foresight");
   box.append(el("p", null, el("b", null, t(a.uci === p.mistake ? "puzzles.fs_same" : "puzzles.fs_title")), " ",
     t("puzzles.fs_likely", { move: label, p: pct(p.prob) }), " ", helpButton("foresight")));
-  for (const line of whyText(p.why, ctx.data.motif_labels || {}, { drop: "puzzles.fs_drop", best: false })) box.append(el("p", null, line));
+  const right = p.right && p.right[0];
+  const lesson = p.why && p.why.allowed && p.why.allowed.fen ? reviewLesson({ ...p.why, fen: `${p.board} ${p.color === "black" ? "b" : "w"}`,
+    uci: p.mistake, best_uci: right, best: right ? (p.legal.find(([u]) => u === right) || [right, right])[1] : null },
+  { would: true, labels: ctx.data.motif_labels || {} }) : null;
+  if (lesson) box.append(lessonBox(lesson, { onShow: showOnBoard, title: false }));
+  else for (const line of whyText(p.why, ctx.data.motif_labels || {}, { drop: "puzzles.fs_drop", best: false })) box.append(el("p", null, line));
   if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
   return box;
 }
@@ -835,7 +802,9 @@ function threatBox(p, c) {
   box.append(el("p", null, el("b", null, t("puzzles.threat_title")), " ", c.th.done
     ? (c.th.right ? t("puzzles.threat_found", { move: c.th.san }) : t("puzzles.threat_wrong", { move: th.san, mine: c.th.san }))
     : t("puzzles.threat_was", { move: th.san }), " ", helpButton("threat_pz")));
-  for (const line of threatWords(p)) box.append(el("p", null, line));
+  const lesson = wantLesson(p);
+  if (lesson) box.append(lessonBox(lesson, { onShow: showOnBoard, title: false }));
+  else for (const line of threatWords(p)) box.append(el("p", null, line));
   if (p.played_san) box.append(el("p", "pz-meta", t("puzzles.threat_game", { move: `${p.move_number}${p.color === "white" ? "." : "..."} ${p.played_san}` })));
   return box;
 }
@@ -863,6 +832,15 @@ function repBox(p) {
   const box = el("div", "pz-foresight");
   const label = (san) => `${p.move_number}${p.color === "white" ? "." : "..."} ${san}`;
   const [, san, games, score] = p.main;
+  if (p.learn) {  // phase 11 step 35: a card of an opening I chose to learn (Review > Openings)
+    const top = p.strong.find(([u]) => u === p.right[0]);
+    box.append(el("p", null, el("b", null, t("puzzles.learn_title", { name: t("fit.names." + p.learn) })), " ",
+      top ? t("puzzles.learn_main", { move: label(san), share: pct(top[3]), n: n(p.strong_games) }) : t("puzzles.learn_plain", { move: label(san) }), " ",
+      helpButton("fit")));
+    if (p.strong.length > 1) box.append(el("p", "pz-meta", t("puzzles.rep_strong", { moves: p.strong.map(([, s, , share]) => `${s} ${pct(share)}`).join(" · "), n: n(p.strong_games) })));
+    if (p.path) box.append(el("p", "pz-meta", t("puzzles.fs_path", { path: p.path })));
+    return box;
+  }
   box.append(el("p", null, el("b", null, t("puzzles.rep_title")), " ",
     t("puzzles.rep_main", { move: label(san), n: n(games), score: pct(score) }), " ", helpButton("rep")));
   if (p.flag && p.fix) {
@@ -879,7 +857,14 @@ function repBox(p) {
   return box;
 }
 
-function explainBox(e) {
+// Phase 11: a lesson click shows the position before one of its moves, with the move as an arrow; the stepper's
+// buttons bring the puzzle's line back.
+const showOnBoard = (shown) => { if (board && cur && cur.answer) board.set(shown); };
+
+function explainBox(p) {
+  const lesson = puzzleLesson(p, p.explain);  // phase 11: the four parts in words, in the app's language
+  if (lesson) return lessonBox(lesson, { onShow: showOnBoard });
+  const e = p.explain;  // made before phase 11 (until the next update): the old Arabic sentences
   const box = el("div", { class: "pz-explain", dir: "rtl", lang: "ar" });
   for (const key of ["idea", "escape", "game", "clue"]) {
     if (!e[key]) continue;

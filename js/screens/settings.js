@@ -4,9 +4,9 @@
 import * as api from "../api.js";
 import { ago, duration, el, fmtDate, helpButton, n, seg, toast, toggle } from "../dom.js";
 import { LANGUAGES, t } from "../i18n.js";
-import { applyLook, ARROWS, BOARDS, HIGHLIGHTS, look, PIECE_SETS, pieceUrl } from "../look.js";
+import { ACCENTS, accentOf, applyLook, ARROWS, boardColors, BOARDS, DEFAULT_ACCENT, HIGHLIGHTS, look, PIECE_SETS, pieceUrl } from "../look.js";
 import { Board } from "../board.js";
-import { play as playSound } from "../sound.js";
+import { play as playSound, SOUND_PACKS } from "../sound.js";
 import { updatePanel } from "../update.js";
 import { PARTY_STREAK, SLEEPY_DAYS } from "../cat.js";
 
@@ -71,18 +71,42 @@ function lookPage(body) {
     }
     return box;
   };
-  const boardTiles = tiles(BOARDS, L.board, ([id, light, dark]) => [
-    el("div", "checker" + (id === "starry" ? " starry" : ""), ...Array.from({ length: 16 }, (_, i) => el("span", { style: { background: (Math.floor(i / 4) + i) % 2 ? dark : light } }))),
-    t("boards." + id)], "board");
+  const checker = (id) => {  // a board's 4x4 picture (the accent board follows the accent color)
+    const [light, dark] = boardColors(id);
+    return el("div", "checker" + (id === "starry" ? " starry" : ""), ...Array.from({ length: 16 }, (_, i) => el("span", { style: { background: (Math.floor(i / 4) + i) % 2 ? dark : light } })));
+  };
+  const boardTiles = tiles(BOARDS, L.board, ([id]) => [checker(id), t("boards." + id)], "board");
+  // 2026-12-12: the accent color (buttons, numbers, the selected tab, Today's card): a swatch or any color
+  const accentBox = el("div", "accent-row");
+  const picker = el("input", { type: "color", value: accentOf(L), "aria-label": t("settings.look.accent_any"), title: t("settings.look.accent_any") });
+  const markAccent = () => {
+    accentBox.querySelectorAll(".sw").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.c === accentOf(look()).toLowerCase())));
+    const tile = boardTiles.querySelectorAll(".tile")[BOARDS.findIndex((b) => b[0] === "accent")];
+    if (tile) tile.querySelector(".checker").replaceWith(checker("accent"));
+  };
+  const setAccent = (color) => {
+    changeLook("accent", color.toLowerCase() === DEFAULT_ACCENT ? "" : color.toLowerCase());
+    picker.value = accentOf(look());
+    markAccent();
+    if (look().board === "accent") drawPieceTiles();
+  };
+  for (const [id, color] of ACCENTS) {
+    accentBox.append(el("button", { class: "sw", type: "button", "data-c": color.toLowerCase(), title: t("settings.look.accents." + id),
+      "aria-label": t("settings.look.accents." + id), style: { background: color }, onclick: () => setAccent(color) }));
+  }
+  picker.addEventListener("input", () => applyLook({ ...look(), accent: picker.value }));  // live while choosing
+  picker.addEventListener("change", () => setAccent(picker.value));
+  accentBox.append(picker, el("button", { class: "btn small", type: "button", onclick: () => setAccent(DEFAULT_ACCENT) }, t("settings.look.accent_reset")));
   const pieceBox = el("div");
   function drawPieceTiles() {
-    const [, light, dark] = BOARDS.find((b) => b[0] === look().board) || BOARDS[0];
+    const [light, dark] = boardColors(look().board);
     pieceBox.replaceChildren(tiles(PIECE_SETS, look().pieces, ([id, name]) => [
       el("div", "pieces-pair", el("span", { style: { background: light } }, el("img", { src: pieceUrl("wN", id), alt: "" })),
         el("span", { style: { background: dark } }, el("img", { src: pieceUrl("bQ", id), alt: "" }))),
       name, el("small", null, LICENSES[id] || "")], "pieces"));
   }
   drawPieceTiles();
+  markAccent();
   const swatches = (key, list) => {
     const box = el("div", "swatches");
     for (const item of list) {
@@ -101,6 +125,7 @@ function lookPage(body) {
   const controls = el("div", null,
     el("div", "group", el("h3", null, t("settings.look.theme")), el("p", "hint", t("settings.look.theme_hint")),
       seg(["light", "dark", "system"].map((v) => [v, t("settings.look.themes." + v)]), L.theme, (v) => changeLook("theme", v))),
+    el("div", "group", el("h3", null, t("settings.look.accent")), el("p", "hint", t("settings.look.accent_hint")), accentBox),
     el("div", "group", el("h3", null, t("settings.look.boards")), el("p", "hint", t("settings.look.boards_hint")), boardTiles),
     el("div", "group", el("h3", null, t("settings.look.pieces")), el("p", "hint", t("settings.look.pieces_hint")), pieceBox),
     el("div", "group", el("h3", null, t("settings.look.highlights")),
@@ -108,9 +133,13 @@ function lookPage(body) {
       el("div", "row", el("span", null, t("settings.look.sel")), swatches("sel", HIGHLIGHTS)),
       el("div", "row", el("span", null, t("settings.look.arrow")), swatches("arrow", ARROWS))),
     el("div", "group", el("h3", null, t("settings.look.speed")), el("p", "hint", t("settings.look.speed_hint")),
-      seg(["off", "fast", "normal", "slow"].map((v) => [v, t("settings.look.speeds." + v)]), L.speed, (v) => changeLook("speed", v))),
+      seg(["off", "fast", "normal", "slow"].map((v) => [v, t("settings.look.speeds." + v)]), L.speed, (v) => changeLook("speed", v)),
+      el("div", "row", el("span", null, t("settings.look.motion")),
+        seg(["smooth", "snappy", "calm"].map((v) => [v, t("settings.look.motions." + v)]), L.motion, (v) => changeLook("motion", v)))),
     el("div", "group", el("h3", null, t("settings.look.sounds")),
       el("div", "row", el("span", null, t("settings.look.sound")), toggle(L.sound, (v) => changeLook("sound", v))),
+      el("div", "row", el("span", null, t("settings.look.sound_style")),
+        seg(SOUND_PACKS.map((v) => [v, t("settings.look.sound_styles." + v)]), L.sounds, (v) => { changeLook("sounds", v); playSound("move"); setTimeout(() => playSound("capture"), 300); })),
       el("div", "row", el("span", null, t("settings.look.volume")), el("span", "range-row", volume,
         el("button", { class: "btn small", type: "button", onclick: () => { playSound("move"); setTimeout(() => playSound("capture"), 380); } }, t("settings.look.test"))))),
     el("div", "group", el("h3", null, t("settings.look.board")),

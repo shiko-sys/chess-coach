@@ -3,6 +3,7 @@
 // opens its trainer with a run bar on top (part n of N, the time left, Next part / End); the session ends with a summary
 // (#today/session). The run is time-based: a part with nothing left in it can be skipped with Next.
 
+import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
 import { el, helpButton, n } from "../dom.js";
 import { t } from "../i18n.js";
@@ -54,7 +55,8 @@ function start(ctx, parts) {
   goPart(ctx, run);
 }
 
-async function end(ctx, run) {
+async function end(ctx, run, done = false) {
+  if (done) celebrate({ big: true });  // every part of today's run is done
   RUN.finish(run);
   RUN.keepRun(null);
   await RUN.saveLog({ runs: [RUN.logRow(run)] });
@@ -113,7 +115,7 @@ export function runBar(ctx, main, screen, sub) {
   const last = run.at === run.parts.length - 1;
   next.textContent = last ? t("session.finish") : t("session.next");
   next.addEventListener("click", () => {
-    if (RUN.advance(run)) return end(ctx, run);
+    if (RUN.advance(run)) return end(ctx, run, true);
     RUN.keepRun(run);
     goPart(ctx, run);
   });

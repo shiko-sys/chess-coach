@@ -3,10 +3,14 @@
 // Trainer step 7: "Review my last game" (this month's games, Stockfish on the new ones, then the newest game at its first
 // key moment), the key moments of a game, "Try again" at a mistake and "Why is this a mistake?" (app/review_tools.py).
 
+import { face, laptopXp, xpInfo } from "../cat.js";
+import { look } from "../look.js";
 import * as api from "../api.js";
 import { el, fmtDate, fmtTime, helpButton, n, openingNode, seg, svgEl, toast } from "../dom.js";
 import { has, t } from "../i18n.js";
 import { whyText } from "../why.js";
+import { lessonBox, reviewLesson } from "../lesson.js";
+import * as FIT from "./fit.js";
 import * as AN from "./analysis.js";
 import * as AO from "./after_opening.js";
 import * as EX from "./explorer.js";
@@ -83,19 +87,19 @@ export async function render(main, context, sub) {
   }
   let sections = content;
   if (page === "openings" && !api.PHONE) {  // trainer steps 19-20: the opening explorer and my repertoire (laptop only)
-    const explorer = el("div"), repertoire = el("div");
+    const explorer = el("div"), repertoire = el("div"), fit = el("div");
     sections = el("div");
     const guess = GU.teaser(ctx);  // extras step 26: strong games in my openings
     const plans = PL.teaser(ctx);  // trainer step 30: plans in the structures I reach
-    content.append(explorer, repertoire, ...(plans ? [plans] : []), ...(guess ? [guess] : []), sections);
+    content.append(fit, explorer, repertoire, ...(plans ? [plans] : []), ...(guess ? [guess] : []), sections);
     EX.draw(explorer, ctx);
     REP.draw(repertoire, ctx, EX.show);
-  } else if (page === "openings") {  // the phone: the plans card above the numbers
-    const plans = PL.teaser(ctx);
-    if (plans) {
-      sections = el("div");
-      content.append(plans, sections);
-    }
+    FIT.draw(fit, ctx, EX.show);  // phase 11 step 35: openings that fit me, first
+  } else if (page === "openings") {  // the phone: openings that fit me and the plans card above the numbers
+    const plans = PL.teaser(ctx), fit = el("div");
+    FIT.draw(fit, ctx, null);
+    sections = el("div");
+    content.append(fit, ...(plans ? [plans] : []), sections);
   }
   right.append(scopeSwitch(ctx, () => { EX.refresh(); drawSections(sections, page); }));
   await drawSections(sections, page);
@@ -230,6 +234,13 @@ async function drawGame(box) {
       el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(g.url) }, t("review.open"))),
     el("div", "game-layout", boardBox, el("div", "card game-panel", chart, moments, info, tools, movesBox, navButtons())));
   board = new Board(boardBox, { flip: g.color === "black" });
+  // 2026-12-12: the cat watches the game with me: shocked at my blunders, happy at my great and brilliant moves
+  const cat = look().cat ? face(0) : null;
+  if (cat) {
+    boardBox.classList.add("has-cat");
+    boardBox.append(el("div", "review-cat", cat.el));
+    api.puzzleState().then((st) => laptopXp(ctx).then((x) => cat.stage(xpInfo(st, x).stage))).catch(() => {});
+  }
   if (!g.analyzed) info.append(el("p", "note", t("review.no_analysis")));
   drawChart(chart);
   drawMoves(movesBox);
@@ -285,6 +296,7 @@ async function drawGame(box) {
         check: m && m.check ? findKing(m.fen, (at % 2) === 0) : null }, { animate, sound: animate });
     }
     info.replaceChildren();
+    if (cat) cat.mood(m && m.me && v === "blunder" ? "shocked" : m && m.me && (v === "brilliant" || v === "great") ? "happy" : "idle", 0);
     if (!g.analyzed) info.append(el("p", "note", t("review.no_analysis")));
     if (m) {
       const number = `${Math.ceil(at / 2)}${at % 2 ? "." : "..."} ${m.san}`;
@@ -322,7 +334,11 @@ async function drawGame(box) {
       why.replaceChildren(el("p", "note", t("review.why.loading")));
       try {
         const facts = await api.get(`/api/why?id=${g.id}&ply=${m.ply}`);
-        why.replaceChildren(...whyText(facts, ctx.data.motif_labels || {}).map((line) => el("p", null, line)));
+        // phase 11: a short lesson in words; a click on one of its moves shows it on this board (the game's own
+        // buttons bring the game back)
+        const lesson = reviewLesson(facts, { labels: ctx.data.motif_labels || {} });
+        if (lesson) why.replaceChildren(lessonBox(lesson, { onShow: (shown) => { if (!trying) board.set(shown); } }));
+        else why.replaceChildren(...whyText(facts, ctx.data.motif_labels || {}).map((line) => el("p", null, line)));
       } catch (error) {
         why.replaceChildren(el("p", "note", error.message));
       }

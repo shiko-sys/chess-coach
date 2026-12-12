@@ -3,8 +3,10 @@
 // tracked numbers week by week against your coach's goals), Coach's notes (the monthly notes and this week's note),
 // and Puzzles (your progress by theme and week, and the play-out trainer's week by week on the laptop).
 
+import * as MS from "../milestones.js";
+import * as RUN from "../session.js";
 import * as api from "../api.js";
-import { el, fixed, fmtDate, helpButton, n, pct } from "../dom.js";
+import { cap, el, fixed, fmtDate, helpButton, n, pct } from "../dom.js";
 import { t } from "../i18n.js";
 import { notesOf } from "../coach.js";
 import { CALC_DEPTHS, CALC_DOWN, CALC_UP, Trainer, addDays, calcLevel, day, isLearned, monday } from "../puzzles.js";
@@ -37,7 +39,10 @@ export async function render(main, context, sub) {
   const vars = { year: (ctx.data.wrapped && ctx.data.wrapped.year) || new Date().getFullYear() };  // Wrapped's tab
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("progress.kicker")), el("h1", null, t("progress.titles." + page, vars))), right),
     subnav(t("nav.progress"), SUBS, ["ratings", "compare", "coach"], page, (id) => t("progress.tabs." + id, vars), (id) => ctx.go("progress", id)));
-  if (page === "ratings") { const days = daysCard(ctx); if (days) main.append(days); }  // extras step 18: my chess days
+  if (page === "ratings") {
+    main.append(milestonesCard(ctx));  // 2026-12-12: milestones, first
+    const days = daysCard(ctx); if (days) main.append(days);  // extras step 18: my chess days
+  }
   main.append(content);
   ctx.redraw = () => { main.replaceChildren(); render(main, ctx, page); };
   if (page === "puzzles") return drawPuzzles(content);
@@ -53,6 +58,31 @@ export async function render(main, context, sub) {
   }
   right.append(scopeSwitch(ctx, () => drawPage(content, page)));
   await drawPage(content, page);
+}
+
+// 2026-12-12: calm medals (milestones.js): reached ones with their day, the next ones with how far to go.
+function milestonesCard(context) {
+  const card = el("article", "card milestones", el("div", "card-head", el("div", null, el("h2", null, t("milestones.title")),
+    el("p", "sub", t("milestones.sub")))));
+  const grid = el("div", "ms-grid");
+  card.append(grid);
+  (async () => {
+    const puzzles = await api.puzzleState().catch(() => null);
+    const ladder = api.PHONE ? null : await api.get("/api/ladder").then((d) => d.games || []).catch(() => null);
+    const runs = api.PHONE ? null : await RUN.loadLog().then((log) => log.runs || []).catch(() => null);
+    const list = MS.milestones({ data: context.data, puzzles, ladder, runs }).slice(0, 12);
+    grid.replaceChildren(...list.map((m) => {
+      const label = { rating: String(m.vars.n), games: m.vars.n >= 1000 ? m.vars.n / 1000 + "K" : String(m.vars.n), play_streak: m.vars.n + "d",
+        puzzles: String(m.vars.n), ladder: String(m.vars.n), session: "20" }[m.key] || "";
+      const medal = el("span", "ms-medal" + (m.day ? " got" : ""), label);
+      const title = t("milestones." + m.key, { ...m.vars, tc: m.vars.tc ? cap(m.vars.tc) : "" });
+      const sub = m.day ? fmtDate(m.day) : t("milestones.to_go", { have: n(Math.round(m.have)), need: n(m.need) });
+      const bar = m.day ? null : el("i", "ms-bar", el("i", { style: { width: Math.max(4, Math.min(100, (m.have / m.need) * 100)) + "%" } }));
+      return el("div", "ms" + (m.day ? " got" : ""), medal, el("div", null, el("b", null, title), el("span", null, sub), bar));
+    }));
+    if (!list.length) card.hidden = true;
+  })();
+  return card;
 }
 
 async function drawPage(box, page) {

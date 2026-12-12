@@ -18,5 +18,8 @@ chess.com.
 | letter | usolando | AGPL-3.0-or-later |
 | shapes | flugsio (https://github.com/flugsio/chess_shapes) | CC BY-SA 4.0 |
 | rhosgfx | RhosGFX (https://rhosgfx.itch.io/) | CC0 1.0 |
+| pirouetti | pirouetti (https://lichess.org/@/pirouetti) | AGPL-3.0-or-later (added 2026-12-12) |
+| totoy | Kosal Sen | CC BY 4.0 (added 2026-12-12) |
+| papercut | Nikolay Anzarov (https://nikoichu.itch.io/) | CC BY 4.0 (added 2026-12-12) |
 
 The app shows the same list on its Settings > Licenses page (`ui/licenses.json`).

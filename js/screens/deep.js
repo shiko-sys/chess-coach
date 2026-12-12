@@ -13,6 +13,7 @@ import { addDays, apply, day, numbered, placement, position } from "../puzzles.j
 import { play as playSound } from "../sound.js";
 import * as DP from "../deep.js";
 import * as AN from "./analysis.js";
+import { lessonBox, moveText, rulePart, steps as lessonSteps } from "../lesson.js";
 
 export const AIM = [16, 20];  // the aim: 8-10 moves again (the user's words), in half-moves
 
@@ -160,7 +161,6 @@ function metaLine(p) {
     date: fmtDate(p.date), opponent: p.opponent, rating: p.opp_rating ? ` (${n(p.opp_rating)})` : "" });
 }
 
-const lineText = (p, pairs) => pairs.map((m, i) => numbered({ p, line: pairs.map(([, san]) => ({ san })) }, i)).join(" ");
 const moves = (half) => (half / 2).toLocaleString(undefined, { maximumFractionDigits: 1 });
 
 function beforePanel() {
@@ -195,18 +195,22 @@ function afterPanel() {
     el("div", "big-num", n(v.depth), el("small", null, v.depth >= 4 ? t("deep.sound_half", { moves: moves(v.depth) }) : t("deep.sound_half_short"))),
     el("p", "pz-verdict " + (r.ok ? "good" : "bad"), r.ok ? t("deep.solved") : t("deep.not_yet", { need: p.need })),
     el("p", null, t("deep.depth_line", { n: v.depth, need: p.need, played: s.moves.length }), " ", helpButton("deep_depth", { sound: (ctx.data.deep.rules || {}).sound || 10 }))];
+  // Phase 11: where the line slipped and Stockfish's line, in words; a click on a move shows it on the board.
+  const me = p.color === "black" ? "b" : "w", parts = [];
   if (slip) {
-    const who = v.depth % 2 === 0 ? "me" : "him", label = numbered({ p, line: v.steps.map((x) => ({ san: x.san })) }, v.depth);
-    out.push(el("p", "pz-note", t("deep.slip_" + who, { move: label, loss: Math.round(slip.loss), best: slip.best_san || "?" })));
-    if (slip.line && slip.line.length) {
-      const from = { ...p, move_number: p.move_number + Math.floor((v.depth + (p.color === "black" ? 1 : 0)) / 2),
-        color: (v.depth % 2 === 0) === (p.color === "white") ? "white" : "black" };
-      out.push(el("p", "pz-meta", t("deep.slip_line", { line: lineText(from, slip.line.slice(0, 8)) })));
-    }
+    const who = v.depth % 2 === 0 ? "me" : "him", here = placement(s.positions[v.depth]);
+    const said = moveText({ fen: here, uci: slip.uci, san: slip.san }, me);
+    const best = slip.best ? moveText({ fen: here, uci: slip.best, san: slip.best_san }, me) : "?";
+    parts.push({ key: "fail", title: "fail", arrow: who === "me" ? "good" : "bad",
+      text: [t("deep.slip_" + who + "_w", { move: said, loss: Math.round(slip.loss), best }), slip.line && slip.line.length ? t("deep.slip_line_w") : ""],
+      steps: slip.line && slip.line.length ? lessonSteps({ fen: here, moves: slip.line.slice(0, 8) }, me) : [] });
   } else if (!r.ok && v.steps.length) {
     out.push(el("p", "pz-note", t("deep.short", { n: v.depth, need: p.need })));
   }
-  out.push(el("p", "pz-note", t("deep.sf_line", { line: lineText(p, (p.line || []).slice(0, Math.max(p.need + 2, 8))) })));
+  parts.push({ key: "idea", title: "idea", arrow: "good", text: [t("deep.sf_line_w")],
+    steps: lessonSteps({ fen: p.board, moves: (p.line || []).slice(0, Math.max(p.need + 2, 8)) }, me) });
+  if (slip) parts.push(rulePart(v.depth % 2 === 0 ? "deep_me" : "deep_him"));
+  out.push(lessonBox(parts, { onShow: (shown) => board.set(shown), title: false }));
   if (p.played_san) out.push(el("p", "pz-meta", t("deep.game", { move: numbered({ p, line: [{ san: p.played_san }] }, 0), loss: Math.round(p.loss) })));
   const month = DP.depthSince(state.log, day().slice(0, 8) + "01");
   if (month) out.push(el("p", "pz-meta", t("deep.month", { n: moves(month.mean), half: month.mean, tries: n(month.tries), low: AIM[0] / 2, high: AIM[1] / 2 })));
