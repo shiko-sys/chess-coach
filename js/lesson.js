@@ -35,6 +35,8 @@ export function tg(key, g, vars) {
 const pieceWord = (letter, whose) => t(`lesson.${whose}.${letter}`);  // whose: your | his | the
 const on = (target) => (target ? t("lesson.on", { piece: pieceWord(letterOf(target[1]), "the"), square: target[0] }) : "");
 const whoseOf = (side, me) => (side === me ? "your" : "his");
+// A piece on its square in words ("his rook on e8"; ch: its FEN letter, me: "w" | "b"). Phase 12, step 37.
+export const pieceAt = (ch, square, me) => (ch ? t("lesson.on", { piece: pieceWord(ch.toLowerCase(), whoseOf(colorOf(ch), me)), square }) : square);
 const times = (n) => (n === 1 ? t("lesson.times.one") : n === 2 ? t("lesson.times.two") : t("lesson.times.many", { n }));
 const counted = (letter, n) => (n === 1 ? t("lesson.a." + letter) : n === 2 ? t("lesson.two." + letter) : t("lesson.many." + letter, { n }));
 
@@ -325,7 +327,8 @@ function puzzleClue(c, me) {
 // The lesson's box: its parts in order, each a title and its sentences; a part with a line lists its moves in words
 // (the SAN small beside). With onShow, a click on a move calls onShow({ fen: placement, last, arrows }) to draw the
 // position before it, with the move as an arrow, on the screen's own board; onShow(null) when the list is closed.
-export function lessonBox(parts, { onShow = null, title = true } = {}) {
+// maxSteps (phase 12, the Learn page's worked examples): a longer line shows its first moves and a link to the rest.
+export function lessonBox(parts, { onShow = null, title = true, maxSteps = 0 } = {}) {
   const box = el("div", { class: "lesson", dir: isRtl() ? "rtl" : "ltr" });
   if (title) box.append(el("p", "lesson-kicker", t("lesson.title")));
   for (const part of parts.filter(Boolean)) {
@@ -334,16 +337,18 @@ export function lessonBox(parts, { onShow = null, title = true } = {}) {
     const lines = (part.text || []).filter(Boolean);
     lines.forEach((line, i) => sec.append(part.key === "rule" && i === lines.length - 1  // the rule itself, in quote marks
       ? el("p", "hang", ...quoted(line)) : el("p", null, line)));
-    if (part.steps && part.steps.length) sec.append(stepList(part, onShow));
+    if (part.steps && part.steps.length) sec.append(stepList(part, onShow, maxSteps));
     box.append(sec);
   }
   return box;
 }
 
-function stepList(part, onShow) {
+function stepList(part, onShow, maxSteps = 0) {
   const list = el("ol", "lesson-steps");
   const buttons = [];
+  const rest = [];  // the moves past maxSteps, behind "the whole line"
   const show = (i) => {
+    if (more && more.isConnected && i >= maxSteps) more.click();  // stepped past the first moves: the whole line shows
     buttons.forEach((b, k) => b.classList.toggle("on", k === i));
     const s = part.steps[i];
     onShow({ fen: placement(s.before), last: i > 0 ? part.steps[i - 1].uci : null,
@@ -357,9 +362,15 @@ function stepList(part, onShow) {
     const item = onShow ? el("button", { type: "button", class: "lesson-step", onclick: () => show(i) }, words, san)
       : el("span", "lesson-step", words, san);
     buttons.push(item);
-    list.append(el("li", null, item));
+    const li = el("li", null, item);
+    if (maxSteps && i >= maxSteps) { li.hidden = true; rest.push(li); }
+    list.append(li);
   });
-  if (!onShow) return list;
+  const more = rest.length ? el("button", { class: "link lesson-more", type: "button", onclick: () => {
+    rest.forEach((li) => { li.hidden = false; });
+    more.remove();
+  } }, t("lesson.whole_line", { n: part.steps.length })) : null;
+  if (!onShow) return more ? el("div", "lesson-line", list, more) : list;
   let at = -1;
   const step = (d) => { at = Math.max(0, Math.min(part.steps.length - 1, at + d)); show(at); };
   buttons.forEach((b, i) => b.addEventListener("click", () => { at = i; }));
@@ -367,5 +378,5 @@ function stepList(part, onShow) {
     el("button", { class: "btn small", type: "button", "aria-label": t("puzzles.back_step"), onclick: () => step(-1) }, isRtl() ? "▶" : "◀"),
     el("button", { class: "btn small", type: "button", "aria-label": t("puzzles.next_step"), onclick: () => step(1) }, isRtl() ? "◀" : "▶"),
     el("span", "lesson-hint", t("lesson.step_hint")));
-  return el("div", "lesson-line", nav, list);
+  return el("div", "lesson-line", nav, list, more);
 }

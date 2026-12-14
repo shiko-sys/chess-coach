@@ -5,10 +5,12 @@
 // the board sends your moves and draws its answers. The coach next to me (trainer step 22, app/play_coach.py) checks my
 // moves in normal games before they go to the bot. The Maia ladder (extras step 15, ladder.js, app/ladder.py) is one more
 // opponent: base Maia-3 at 1100-1900, a win opens the next level; no coach and no pop quiz there, an optional clock.
+// Phase 12, step 38: a focus game (from a unit of the Learn page, ctx.focus): the coach is on and watches only the unit's
+// pattern (its "Sure?" card and the pop quiz), the unit's question stays in view, and a short summary follows the game.
 
 import { celebrate } from "../celebrate.js";
 import * as api from "../api.js";
-import { el, fmtDate, helpButton, n, pct, seg, toast, toggle } from "../dom.js";
+import { el, fmtDate, helpButton, n, pct, quoted, seg, toast, toggle } from "../dom.js";
 import { t } from "../i18n.js";
 import { Board, kingSquare } from "../board.js";
 import { animMs, look } from "../look.js";
@@ -20,6 +22,8 @@ import * as PO from "../playout.js";
 import * as LD from "../ladder.js";
 import * as EG from "./endgames.js";
 import { lessonBox, sureLesson, threatLesson } from "../lesson.js";
+import * as L from "../learn.js";
+import * as PR from "../proof.js";
 
 let ctx = null;
 let board = null;
@@ -46,6 +50,7 @@ let ladderGame = null;  // the ladder game on the board: { id, elo, clock, saved
 let catClock = false;  // the cat is watching my low clock
 let catFace = null;     // extras step 17: the cat in the game card (cat.js face)
 let catPrev = null;     // { id, after }: my winning chances after my last move, for the cat's "good find"
+let focusGame = null;   // phase 12, step 38: the focus game on the board: { id, unit }
 // the ladder's clocks: only mine runs (the bot answers at once), as in the play-outs; style = the bot's time class
 // (base Maia-3 gets the same rating input in each, so it only names the game)
 const LADDER_CLOCKS = { off: [0, 0, "rapid"], "600+0": [600, 0, "rapid"], "180+2": [180, 2, "blitz"], "60+0": [60, 0, "bullet"] };
@@ -95,6 +100,7 @@ export async function render(main, context, sub) {
     ask: el("div", { class: "card play-ask", hidden: true }),
     coach: el("div", { class: "card play-ask", hidden: true }),
     quiz: el("div", { class: "card play-ask", hidden: true }),
+    focus: el("div", { class: "card play-ask play-focus", hidden: true }),
     score: el("p", "note"),
     newButton: el("button", { class: "btn primary", type: "button", disabled: true }, t("play.new")),
     endButton: el("button", { class: "btn", type: "button", disabled: true }, t("play.end")),
@@ -106,7 +112,7 @@ export async function render(main, context, sub) {
   catFace = look().cat ? face(0) : null;  // extras step 17: it reacts to my moves in normal games and to every result
   if (catFace) api.puzzleState().then((st) => laptopXp(ctx).then((x) => { if (catFace) catFace.stage(xpInfo(st, x).stage); })).catch(() => {});
   const game = el("div", "card play-game", el("div", "play-status-row", parts.status, catFace ? catFace.el : null), parts.who, parts.clock, parts.moves);
-  const panel = el("div", "play-panel", views, game, parts.quiz, parts.coach, parts.ask);
+  const panel = el("div", "play-panel", views, game, parts.focus, parts.quiz, parts.coach, parts.ask);
   main.append(el("div", "play-layout", boardBox, panel));
   board = new Board(boardBox);
   if (trainer()) {
@@ -141,11 +147,12 @@ function renderGameSetup(panel, bot) {
     style: settings.style || tuned.style, level: null, clock: "off" };
   if (ctx.quizMe && bot.model) choice.mode = "fine";  // Today's "Quiz me": a game against Gojo bot
   if (choice.mode === "ladder" && !ladder) choice.mode = "maia";
+  if (focusUnit() && (choice.mode === "blind" || choice.mode === "ladder")) choice.mode = bot.model ? "fine" : "maia";  // tests
   const opponents = el("div", "opponents");
   const drawOpponents = () => {
     opponents.replaceChildren(...["fine", "blind", "maia", "ladder"].map((mode) => {
       const [title, line] = t("play.opponents." + mode, { model: bot.model || "?", elo: settings.maia_elo });
-      const disabled = mode === "ladder" ? !ladder : mode !== "maia" && !bot.model;
+      const disabled = (mode === "ladder" ? !ladder : mode !== "maia" && !bot.model) || (Boolean(focusUnit()) && (mode === "blind" || mode === "ladder"));
       const card = el("button", { type: "button", class: "opponent", "aria-pressed": String(choice.mode === mode), disabled: disabled || null },
         el("b", null, title, mode === "blind" ? helpButton("blind") : null), el("span", null, line));
       card.addEventListener("click", () => { choice.mode = mode; drawOpponents(); drawLadder(); });
@@ -180,7 +187,7 @@ function renderGameSetup(panel, bot) {
     noCoach.hidden = !on;
     for (const row of coachRows) row.hidden = on;
     if (parts.scoreCard) parts.scoreCard.hidden = on || Boolean(S && !S.over);  // the blind test's score
-    if (!on) { parts.newButton.textContent = t("play.new"); return; }
+    if (!on) { parts.newButton.textContent = t(focusUnit() ? "learn.focus.start" : "play.new"); return; }
     const data = ladder.data, open = (elo) => (data.levels.find((lv) => lv.elo === elo) || {}).open;
     if (!open(choice.level)) choice.level = data.next || LD.LEVELS[LD.LEVELS.length - 1];
     parts.newButton.textContent = t("play.ladder.start", { elo: choice.level });
@@ -198,8 +205,45 @@ function renderGameSetup(panel, bot) {
     styleRow, clockRow, parts.newButton, more);
   parts.scoreCard = el("div", "card", parts.score);
   panel.querySelector(".play-game").append(el("div", "pz-actions", parts.endButton));
-  panel.append(parts.setup, parts.scoreCard);
+  parts.focusSetup = focusSetup();
+  panel.append(...(parts.focusSetup ? [parts.focusSetup] : []), parts.setup, parts.scoreCard);
   drawLadder();
+}
+
+// ---------------------------------------------------------------- phase 12, step 38: the focus game
+const focusUnit = () => (ctx && ctx.focus ? L.unitByKey(ctx.focus) : null);
+const isFocus = () => Boolean(focusGame && S && focusGame.id === S.id);
+const unitName = (unit) => t("learn.units." + unit.key + ".title");
+
+// Before the game: what a focus game is, the unit's question, and "Not now" (a normal game again).
+function focusSetup() {
+  const unit = focusUnit();
+  if (!unit) return null;
+  return el("div", "card play-ask play-focus",
+    el("h3", null, t("learn.focus.setup_title", { name: unitName(unit) })),
+    el("p", null, t("learn.focus.setup_sub")),
+    el("p", "focus-ask hang", ...quoted(t("learn.units." + unit.key + ".ask"))),
+    el("div", "pz-actions", el("button", { class: "btn small ghost", type: "button",
+      onclick: () => { ctx.focus = null; ctx.go("play"); } }, t("learn.focus.not_now"))));
+}
+
+// After the game: the coach's counts for the pattern, the proof in my real games, another game or back to the lesson.
+function drawFocus() {
+  const box = parts.focus, f = isFocus() ? focusGame : null;
+  box.hidden = !(f && S.over);
+  if (box.hidden) return;
+  const c = coach && coach.id === S.id ? coach : null, s = L.focusSummary(c);
+  const proof = el("p", "proof early", "…");
+  PR.loadProof(ctx).then(() => proof.replaceWith(PR.unitLine(ctx, f.unit))).catch(() => proof.remove());
+  box.replaceChildren(...[el("h3", null, t("learn.focus.after_title", { name: unitName(f.unit) })),
+    s.came || s.moves ? el("p", "focus-sum " + (s.kept ? "bad" : "good"), t(s.came ? "learn.focus.came" : "learn.focus.clean", s))
+      : el("p", "fine", t("learn.focus.no_moves")),
+    s.other ? el("p", "fine", t("learn.focus.other", s)) : null, proof,
+    el("div", "pz-actions",
+      el("button", { class: "btn primary", type: "button", disabled: busy || null, onclick: () => { ctx.focus = f.unit.key; newGame(); } },
+        t("learn.focus.again")),
+      el("button", { class: "btn", type: "button", onclick: () => { ctx.learnUnit = f.unit.key; ctx.go("today", "learn"); } },
+        t("learn.back")))].filter(Boolean));
 }
 
 async function run(task) {
@@ -220,6 +264,8 @@ function newGame() {
     S = await api.post("/api/play/new", onLadder ? { mode: "maia", elo: choice.level, color: choice.color, style, resign: true }
       : { mode: choice.mode, color: choice.color, style: choice.style });
     ladderGame = onLadder ? { id: S.id, elo: choice.level, clock: choice.clock, saved: false } : null;
+    focusGame = focusUnit() && !onLadder && choice.mode !== "blind" ? { id: S.id, unit: focusUnit() } : null;
+    if (focusGame) PR.markUnitStarted(ctx, focusGame.unit).catch(() => {});
     catPrev = null;
     if (catFace) catFace.mood("idle", 0);
     clock = onLadder && secs ? { left: secs, inc, since: null } : null;
@@ -316,7 +362,7 @@ async function maybeQuiz(before) {
   const q = quizGame();
   if (q.count >= QUIZ_MAX) return;
   let r = null;
-  try { r = await api.post("/api/coach/quiz", { fen: before, uci: S.last }); } catch (error) { return; }
+  try { r = await api.post("/api/coach/quiz", { fen: before, uci: S.last, ...(isFocus() ? { only: focusGame.unit.motifs } : {}) }); } catch (error) { return; }
   if (!r || !r.quiz || !S || S.over || q.id !== S.id) return;
   q.count += 1;
   // sometimes a habit question (its answer is one of my numbers, made by the update: chess_coach/quiz.py): the share of
@@ -421,8 +467,8 @@ function endGame() {
 // the app's Stockfish checks it; a big mistake (20+ points of my winning chances) or a piece left hanging brings the
 // card "Sure?". "What does he threaten?" shows his best move if it were his turn. The counts per game are saved for
 // Progress (coach_games.json).
-const coachOn = () => !trainer() && Boolean((ctx.state.settings.training || {}).play_coach) && Boolean(S) && !S.over && !S.playout
-  && !inLadder();
+const coachOn = () => !trainer() && Boolean(S) && !S.over && !S.playout && !inLadder()
+  && (Boolean((ctx.state.settings.training || {}).play_coach) || isFocus());  // a focus game has its coach on
 
 function coachGame() {
   if (!coach || coach.id !== S.id) coach = { id: S.id, moves: 0, stopped: 0, back: 0, big: 0, pending: null, threat: null };
@@ -432,7 +478,7 @@ function coachGame() {
 function saveCoach(c) {
   if (!S || c.id !== S.id) return;
   api.post("/api/coach/game", { id: c.id, mode: S.mode, style: S.style, result: S.over ? S.over.result : "",
-    moves: c.moves, stopped: c.stopped, back: c.back, big: c.big }).catch(() => {});
+    moves: c.moves, stopped: c.stopped, back: c.back, big: c.big, focus: isFocus() ? focusGame.unit.key : undefined }).catch(() => {});
 }
 
 async function checkMove(uci, dropped) {
@@ -447,6 +493,7 @@ async function checkMove(uci, dropped) {
   if (verdict && verdict.big) c.big += 1;
   catReact(verdict, S.id);
   if (!verdict || !verdict.flag) { send(uci, dropped); return; }
+  if (isFocus() && !L.watches(focusGame.unit, verdict.type)) { c.other = (c.other || 0) + 1; send(uci, dropped); return; }  // step 38
   c.stopped += 1;
   c.pending = { uci, verdict, why: false };
   sent = null;
@@ -478,6 +525,10 @@ function drawCoach() {
   box.hidden = !(coachOn() || (c && (c.stopped || c.back)));
   if (box.hidden) return;
   const out = [el("h3", null, t("play.coach.title"), " ", helpButton("play_coach"))];
+  if (isFocus() && !S.over) {  // phase 12, step 38: what the coach watches, and the question to ask before every move
+    out.push(el("p", "focus-watch", t("learn.focus.watching", { name: unitName(focusGame.unit) })),
+      el("p", "focus-ask hang", ...quoted(t("learn.units." + focusGame.unit.key + ".ask"))));
+  }
   if (c && c.pending) {
     const lesson = c.pending.why ? sureLesson(c.pending.verdict) : [];  // phase 11: "Why?" (the right move stays yours to find)
     out.push(el("p", "pz-verdict bad", t("play.coach.sure")),
@@ -534,6 +585,7 @@ function draw(animate) {
   parts.endButton.disabled = busy || !S || Boolean(S.over);
   const playing = Boolean(S && !S.over);
   if (parts.setup) parts.setup.hidden = playing;
+  if (parts.focusSetup) parts.focusSetup.hidden = playing || !focusUnit();
   if (parts.scoreCard) parts.scoreCard.hidden = playing || (choice && choice.mode === "ladder");
   parts.endButton.hidden = !playing;
   runClock();
@@ -577,7 +629,7 @@ function draw(animate) {
   });
   parts.moves.replaceChildren(...list);
   parts.moves.scrollTop = parts.moves.scrollHeight;
-  if (!trainer()) { drawAsk(); drawCoach(); drawQuiz(); }
+  if (!trainer()) { drawAsk(); drawCoach(); drawQuiz(); drawFocus(); }
 }
 
 function drawAsk() {

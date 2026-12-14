@@ -900,7 +900,8 @@
         "ladder": "Maia ladder",
         "scout": "Get ready",
         "analysis": "Analysis board",
-        "quiz": "Quiz me"
+        "quiz": "Quiz me",
+        "learn": "Lessons"
       }
     },
     "fact": {
@@ -2746,7 +2747,8 @@
         "last_capture": "Your opponent just captured on {square}: after a capture, look at what's left loose.",
         "last_move": "The last move was to {square}: start there and see what it changed."
       }
-    }
+    },
+    "whole_line": "Show the whole line ({n})"
   },
   "three": {
     "title": "3 things this week",
@@ -2777,7 +2779,8 @@
       "endgames": "In the endgame: bring your king to the middle and push your passed pawn.",
       "time": "Play the moves you know fast and save time for the hard moments; low on time, play safe and simple."
     },
-    "trend": "Your last 8 weeks (lower is better)"
+    "trend": "Your last 8 weeks (lower is better)",
+    "learn": "Learn the idea"
   },
   "fit": {
     "title": "Openings that fit your style",
@@ -2901,5 +2904,144 @@
     "footer": "Chess Coach · {date}",
     "save": "Save as picture",
     "close": "Close"
+  },
+  "learn": {
+    "kicker": "Learn",
+    "title": "Learn the idea, then practise it",
+    "path": "Your units, the costliest first",
+    "none": "No lessons yet: they come from the puzzles of your games, and the next update makes them.",
+    "step_idea": "1 · The idea",
+    "step_examples": "2 · From your games",
+    "step_practice": "3 · Practise it",
+    "ask": "Ask yourself before every move",
+    "rule": "The rule:",
+    "got_it": "Got it",
+    "read": "Read",
+    "examples_title": "Where it happened to you",
+    "examples_sub": "Your own games. Click a move in the lesson to see it on the board.",
+    "no_examples": "No example from your games yet: the next update adds them.",
+    "story_instead": "Your game against {opponent}, {date}: you played {move}.",
+    "story_punish": "Your game against {opponent}, {date}: this is right after your {move}.",
+    "back_to_start": "Back to the start",
+    "seen_them": "I've seen them",
+    "seen": "Seen",
+    "practice_title": "Puzzles of this pattern, in a row",
+    "practice_sub": "{n} in a row: yours first, then Lichess ones near your puzzle rating. They count for your repeats as usual.",
+    "start": "Start practice ({n})",
+    "again": "Another block ({n})",
+    "last": "Your last {last} answers on this pattern: {right} right.",
+    "no_answers": "No answers on this pattern yet.",
+    "need": "Learned when {need} of your last {n} are right.",
+    "learned": "Learned. Its puzzles keep coming back in Today's puzzles, so it stays.",
+    "empty_block": "No puzzles of this pattern to practise right now: new ones come with the next update.",
+    "practice_kicker": "Practice",
+    "back": "Back to the lesson",
+    "block_head": "Practice: {at} of {n}",
+    "block_done": "Block done: {right} of {n} right",
+    "block_learned": "That's the pattern learned. Its puzzles come back in Today's puzzles to keep it fresh.",
+    "block_more": "Not yet: {need} of your last {n} right makes it. One more block?",
+    "next_unit": "Next: {name}",
+    "units": {
+      "loose": {
+        "title": "Pieces left hanging",
+        "idea": [
+          "A piece is hanging when he can take it for free: nothing defends it, he attacks it more times than you defend it, or its defender is worth more than what takes it.",
+          "It happens in two ways: the piece you move lands on a square he controls, or the piece you move was the one guarding something else. In fast games it is the most common way to lose, and one look stops it.",
+          "It works both ways: before your move, look for his loose pieces too. A free piece is the easiest win in chess."
+        ],
+        "ask": "After my move, what can he take for free? And what can I take?",
+        "rule": "Loose pieces drop off: before you let go of a piece, count attackers and defenders on its square, and check what it stops guarding."
+      },
+      "mate": {
+        "title": "Checkmates and the back rank",
+        "idea": [
+          "A king is in danger when it has few squares to go to: then a single check can be mate, even with little material left.",
+          "The classic one is the back-rank mate: your king behind its own pawns, and his rook or queen comes to your first rank. No square to run to, nothing to block: mate.",
+          "Both ways again: look at his checks against you first, then at yours against him. A king with no escape square is the target."
+        ],
+        "ask": "Which checks does he have after my move? Does my king have a square to run to?",
+        "rule": "Look at every check first, his and yours, and give your king a square to breathe before his rooks reach your back rank."
+      },
+      "fork": {
+        "title": "Forks",
+        "idea": [
+          "A fork is one piece attacking two of yours at once: you can save only one. Knights fork most often, but pawns, bishops and queens do it too.",
+          "The best targets are the king (a check you must answer) and pieces with no defender. A knight forks from a square that is a knight's jump from both targets.",
+          "When two of your pieces, or your king and a piece, can both be hit from one square, that square is the danger; when two of his can, it's your chance."
+        ],
+        "ask": "Is there a square where one of his pieces hits two of mine? And one where mine hits two of his?",
+        "rule": "Don't leave your king and an undefended piece a knight's jump from the same square, and look for his double attacks before every move."
+      },
+      "pin": {
+        "title": "Pins and skewers",
+        "idea": [
+          "A pin: his bishop, rook or queen attacks one of your pieces, and behind it stands a bigger one. If the front piece moves, the one behind is lost; if it's the king, the front piece can't move at all.",
+          "A skewer is the same line the other way round: the big piece is in front, it has to move, and the one behind it falls.",
+          "Both live on lines: files, ranks and diagonals. A pinned piece doesn't really defend anything, so attack it again."
+        ],
+        "ask": "Are my king or queen on a line with one of his bishops, rooks or queen? Is one of his pieces stuck in front of a bigger one?",
+        "rule": "Keep your king and queen off the lines of his long-range pieces; a pinned piece is a weak piece, so hit it again."
+      },
+      "discovered": {
+        "title": "Discovered attacks",
+        "idea": [
+          "A discovered attack: a piece moves out of the way and opens a line for the bishop, rook or queen behind it. Two attacks come at once: the moving piece's and the one it uncovers.",
+          "The strongest is a discovered check: you must answer the check, and the piece that moved takes what it wants.",
+          "Watch his pieces standing in front of his own long-range pieces, on a line to your king or queen."
+        ],
+        "ask": "If one of his pieces moves, which line opens, and which of mine is on it?",
+        "rule": "When his piece stands in front of his bishop, rook or queen, ask what opens if it moves, and use the same trick yourself."
+      },
+      "trapped": {
+        "title": "Trapped pieces",
+        "idea": [
+          "A trapped piece has no safe square left: he attacks it, and wherever it goes it is lost.",
+          "It happens to pieces that went too far: a bishop or a knight deep in his camp, a knight on the edge, a queen grabbing a pawn.",
+          "Before you send a piece forward, count its ways back; and look for his pieces with no way out."
+        ],
+        "ask": "If he attacks this piece, where does it go? Does it have a safe square?",
+        "rule": "Before sending a piece forward, count how many safe squares it has to come back."
+      }
+    },
+    "say": {
+      "his": "Say it first: what would he do if it were his turn? Tap his piece, or the square it wants.",
+      "mine": "Say it first: which of his pieces can you win? Tap it.",
+      "tap": "One tap on the board, then you find your move.",
+      "skip": "Skip the question",
+      "right_his": "Right: {move}.",
+      "wrong_his": "Not quite. He wants this: {move} (the red arrow).",
+      "right_mine": "Right: you can win {piece}.",
+      "wrong_mine": "Not that one: you can win {piece} (the green square).",
+      "or": " or "
+    },
+    "more_later": "A similar position joins the end of this block.",
+    "block_said": "You said it before moving in {said} of {asked}.",
+    "step_games": "4 · In your games",
+    "games_title": "Take it to your games",
+    "games_sub": "Puzzles show you know it; games show you use it. In a focus game against the bot, the coach watches only this pattern and stops you before this mistake.",
+    "focus": {
+      "play": "Play a focus game",
+      "phone": "Focus games are on the laptop, in Play.",
+      "games": "Focus games on this pattern: {n}. Times the coach stopped you: {came}; taken back: {fixed}.",
+      "setup_title": "Focus game: {name}",
+      "setup_sub": "The coach checks each of your moves before it goes to the bot, and stops you only for this mistake. Before every move, ask:",
+      "not_now": "Not now: a normal game",
+      "start": "Start the focus game",
+      "watching": "Focus: {name}. Before every move, ask:",
+      "after_title": "Focus game: {name}",
+      "came": "The coach stopped you before this mistake: {came}. You took it back: {fixed}. You played it anyway: {kept}.",
+      "clean": "This mistake didn't come up in your {moves} moves. A clean game.",
+      "other": "Other big mistakes the coach let go in this game: {other}.",
+      "again": "Another focus game",
+      "no_moves": "The game ended before the coach checked a move."
+    },
+    "proof": {
+      "none": "Start this unit, and this line will show whether the mistake gets rarer in your real games.",
+      "update": "After the next update, this line shows whether this mistake gets rarer in your real games.",
+      "fell": "Since you started this unit ({date}): this mistake fell from {before} to {since} per 100 moves in your games. It's working.",
+      "rose": "Since you started this unit ({date}): this mistake rose from {before} to {since} per 100 moves in your games. Keep practising, and play focus games.",
+      "same": "Since you started this unit ({date}): about the same ({before} → {since} per 100 moves). No proof yet that it's getting rarer.",
+      "early": "Since you started this unit ({date}): too early to tell, week {weeks} of the {min} a fair trial takes ({n} of your moves counted so far)."
+    }
   }
 }

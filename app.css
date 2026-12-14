@@ -1509,3 +1509,41 @@ details[open]::details-content { block-size: auto; }
 /* Nothing scrolls sideways: the explorer's and the analysis board's panel can shrink to the window (its column was
    as wide as its longest line: the analysis board scrolled sideways at phone width) */
 .ex-panel { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------------------------------------------------------------- Phase 12, step 36: Learn (screens/learn.js): the
+   units as a row, then the open one in three cards (the idea, from my games, practise it); the card to do now has a bar */
+.ln-path { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 20px; }
+.ln-unit { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: transparent; color: var(--text-2); font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: border-color .2s var(--ease), color .2s var(--ease), background .2s var(--ease); }
+.ln-unit:hover { color: var(--text); border-color: var(--muted); }
+.ln-unit[aria-current="step"] { background: var(--btn); color: var(--btn-ink); border-color: transparent; }
+.ln-unit.done:not([aria-current]) { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.ln-unit .check-draw { width: 13px; height: 13px; }
+.ln-card { max-width: 900px; }
+.ln-card.now::before { content: ""; position: absolute; inset-block: 22px; inset-inline-start: -1px; width: 3px; border-radius: 3px; background: var(--accent); }
+.ln-step { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.ln-text { margin: 10px 0 0; max-width: 72ch; font-size: 15px; line-height: 1.65; color: var(--text-2); }
+.ln-ask { margin-top: 16px; padding: 12px 16px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); }
+.ln-ask p { margin: 4px 0 0; font: 500 18px/1.5 var(--font-title); color: var(--text); }
+html[lang="ar"] .ln-ask p { font-family: var(--font-ar); font-weight: 600; }
+.ln-lbl { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ln-rule { margin: 14px 0 0; max-width: 72ch; font-size: 14.5px; line-height: 1.6; color: var(--text); }
+.ln-done { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; font-weight: 600; color: var(--good); }
+.ln-example { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.ln-story { margin: 0 0 8px; font-weight: 600; }
+.ln-example-text .link { margin-top: 8px; }
+.ln-score { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
+.three-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.three-go .btn { margin-top: 0; }
+@media (max-width: 760px) { .ln-example { grid-template-columns: minmax(0, 1fr); } .ln-board { max-width: 320px; } }
+/* Phase 12, step 37: what the "say it first" tap said */
+.pz-note.say-good { color: var(--good); font-weight: 600; }
+.pz-note.say-bad { color: var(--text); font-weight: 600; }
+/* Phase 12, step 38: the focus game (Play) */
+.play-focus { display: grid; gap: 10px; } .play-focus h3 { margin: 0; }
+.play-focus p { margin: 0; }
+.focus-watch { font-size: 13px; font-weight: 700; color: var(--accent); }
+.focus-ask { font: 500 17px/1.5 var(--font-title); color: var(--text); }
+html[lang="ar"] .focus-ask { font-family: var(--font-ar); font-weight: 600; }
+.focus-sum { font-size: 15px; font-weight: 600; color: var(--text); } .focus-sum.good { color: var(--good); }

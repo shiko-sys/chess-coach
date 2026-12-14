@@ -8,12 +8,12 @@ import { has, locale, openingAr, t } from "../i18n.js";
 import { Board } from "../board.js";
 import { didToday } from "../daily.js";
 import { apply, blindPick, CALC_DEPTHS, CALC_DOWN, CALC_UP, calcItem, calcLevel, calcParts, day, finishLine, numbered, payloadState,
-  placement, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
+  placement, position, reviewCard, dueDay, startPuzzle, syncPayload, Trainer } from "../puzzles.js";
 import { look } from "../look.js";
 import { readCodes, showCodes } from "../sync.js";
 import { beatDrop, HARD_PUZZLE, play as playSound } from "../sound.js";
 import { threatText, whyText } from "../why.js";
-import { lessonBox, puzzleLesson, reviewLesson, wantLesson } from "../lesson.js";
+import { lessonBox, moveText, pieceAt, puzzleLesson, reviewLesson, wantLesson } from "../lesson.js";
 import * as AN from "./analysis.js";
 import * as SP from "./sprint.js";
 import * as DS from "./deep.js";
@@ -25,6 +25,8 @@ import * as SS from "./session.js";
 import { trainerOf } from "./skills.js";
 import { ruleKey, threeThings, titleKey, trend } from "../three.js";
 import { checkMark, shake, swapText } from "../motion.js";
+import * as L from "../learn.js";
+import * as LN from "./learn.js";
 
 let ctx = null;
 let trainer = null;
@@ -89,6 +91,8 @@ export async function render(main, context, sub) {
   refreshCount();
   laptop = await laptopXp(ctx);
   xp = xpInfo(trainer.state, laptop);
+  if (sub !== "puzzles" && sub !== "learn") practice = null;  // phase 12: a practice block ends when Today is left
+  if (sub === "learn") return LN.render(main, ctx, trainer, startPractice);  // phase 12, step 36: learn the idea first
   if (sub === "puzzles") return renderPlayer(main);
   if (sub === "sprint" && SP.available(ctx)) return SP.render(main, ctx, trainer);  // extras step 24
   if (sub === "deep" && DS.available(ctx)) return DS.render(main, ctx);  // trainer step 29: think deep
@@ -324,6 +328,8 @@ function firstLine(next) {
 function threeCard() {
   const S = ctx.data.skills, three = S && S.cost ? threeThings(S) : null;
   if (!three) return null;
+  const units = LN.unitsOf(ctx, trainer);  // phase 12: a tactics item whose pattern has a unit opens it
+  const learnable = (it) => { const u = it.key === "tactics" && it.type ? L.unitOfMotif(it.type[0]) : null; return u && units.includes(u) ? u : null; };
   const labels = ctx.data.motif_labels || {}, tc = t("scopes." + three.tc);
   const card = el("article", "card three");
   card.append(el("div", "card-head", el("div", null, el("h2", null, t("three.title")),
@@ -344,7 +350,10 @@ function threeCard() {
       el("div", "three-why", el("span", "three-lbl", t("three.why_label")), ...why.map((w) => el("p", null, w)), exNode),
       trendBox(trend(S, three.tc, it.key)),
       el("div", "three-how", el("span", "three-lbl", t("three.how_label")), el("p", "hang", ...quoted(t(ruleKey(it, has)))),
-        go ? el("button", { class: "btn small primary", type: "button", onclick: () => ctx.go(go[0], go[1]) }, t("skills.go." + go[2].split(".").pop())) : null)));
+        el("div", "three-go",
+          go ? el("button", { class: "btn small primary", type: "button", onclick: () => ctx.go(go[0], go[1]) }, t("skills.go." + go[2].split(".").pop())) : null,
+          learnable(it) ? el("button", { class: "btn small", type: "button",  // phase 12: learn the idea behind it first
+            onclick: () => { ctx.learnUnit = learnable(it).key; ctx.go("today", "learn"); } }, t("three.learn")) : null))));
   });
   card.append(list);
   const st = three.strength;
@@ -370,7 +379,7 @@ function trendBox(weeks) {
 
 // Phase 11 (step 34): every trainer in one place, by what it trains (the rarely used ones lived on many screens).
 const TRAINER_GROUPS = [
-  ["tactics", [["puzzles", "today", "puzzles"], ["sprint", "today", "sprint"], ["deep", "today", "deep"]]],
+  ["tactics", [["learn", "today", "learn"], ["puzzles", "today", "puzzles"], ["sprint", "today", "sprint"], ["deep", "today", "deep"]]],
   ["openings", [["repertoire", "review", "openings"], ["after", "review", "after"], ["plans", "review", "plans"], ["guess", "review", "guess"]]],
   ["endgames", [["finish", "play", "finish"], ["save", "play", "save"], ["endgames", "play", "endgames"]]],
   ["games", [["ladder", "play", ""], ["quiz", "play", ""], ["scout", "review", "scout"], ["analysis", "review", "analysis"]]],
@@ -383,6 +392,7 @@ function trainersCard() {
   const bot = !api.PHONE && Boolean((ctx.state.bot || {}).installed);
   const can = (key, screen) => {
     if (api.PHONE && (screen === "play" || ["guess", "scout", "analysis", "deep"].includes(key))) return false;
+    if (key === "learn") return LN.unitsOf(ctx, trainer).length > 0;  // phase 12, step 36
     if (key === "sprint") return SP.available(ctx);
     if (key === "deep") return DS.available(ctx);
     if (["finish", "save"].includes(key)) return bot && Boolean(ctx.data.playout);
@@ -401,12 +411,26 @@ function trainersCard() {
 
 // ---------------------------------------------------------------- the puzzle board
 let headLine = null;
+// Phase 12, step 36: a unit's practice block in this player: its puzzles in order, then the block's result.
+// asked / said: step 37's questions before the move and how many I got; added: similar positions that joined the block.
+let practice = null;  // { unit, list, at (answered), right, was (learned before the block), asked, said, added }
+
+const newPractice = (unit, list, was) => ({ unit, list, at: 0, right: 0, was, asked: 0, said: 0, added: 0 });
+
+export function startPractice(unit, list) {
+  const was = L.progress(unit, trainer.state.log || [], LN.knownPuzzles(trainer)).learned;
+  practice = newPractice(unit, list, was);
+  cur = null;
+  ctx.go("today", "puzzles");
+}
 
 function renderPlayer(main) {
   headLine = el("span", "chip accent");
+  const back = practice ? () => { practice = null; ctx.go("today", "learn"); } : () => ctx.go("today");
   main.append(el("header", "top",
-    el("div", null, el("p", "kicker", t("puzzles.kicker")), el("h1", null, t("today.puzzles"))),
-    el("div", "top-right", headLine, el("button", { class: "btn small ghost", type: "button", onclick: () => ctx.go("today") }, t("puzzles.back")))));
+    el("div", null, el("p", "kicker", practice ? t("learn.practice_kicker") : t("puzzles.kicker")),
+      el("h1", null, practice ? t("learn.units." + practice.unit.key + ".title") : t("today.puzzles"))),
+    el("div", "top-right", headLine, el("button", { class: "btn small ghost", type: "button", onclick: back }, practice ? t("learn.back") : t("puzzles.back")))));
   const boardBox = el("div", "pz-board");
   const panel = el("div", "card pz-panel");
   main.append(el("div", "pz-layout", boardBox, panel));
@@ -424,11 +448,14 @@ function renderPlayer(main) {
 }
 
 function loadNext() {
-  const p = trainer.next();
+  const p = practice ? practice.list[practice.at] || null : trainer.next();
   cur = p ? startPuzzle(p) : null;
   if (cur && p.kind === "threat") cur.th = { done: false };  // trainer step 29: his threat first, then my move
-  const L = look();
-  if (cur && L.blind && blindPick(p, L.blind_every)) cur.blind = { secs: L.blind_secs, left: L.blind_secs, hidden: false };
+  const lk = look();
+  if (cur && lk.blind && blindPick(p, lk.blind_every)) cur.blind = { secs: lk.blind_secs, left: lk.blind_secs, hidden: false };
+  // phase 12, step 37: in a practice block, say it before you play it (learn.js sayQuestion)
+  const say = cur && practice && !cur.blind && p.kind !== "calc" ? L.sayQuestion(p, position(p.board)) : null;
+  if (say) cur.say = { ...say, done: false };
   lastAt = 0;
 }
 
@@ -458,7 +485,8 @@ function hidePieces() {
 function updateHead() {
   if (!headLine) return;
   const done = trainer.doneToday(), left = leftToday();
-  headLine.textContent = t("puzzles.progress", { done: n(done), total: n(done + left) });
+  headLine.textContent = practice ? t("learn.block_head", { at: Math.min(practice.at + 1, practice.list.length), n: practice.list.length })
+    : t("puzzles.progress", { done: n(done), total: n(done + left) });
   refreshCount();
 }
 
@@ -485,9 +513,10 @@ function drawBoard(animate) {
   board.blind = !cur.answer && (calc || hidden);
   if (!cur.answer) {
     const shown = calc ? cur.start : hidden ? {} : cur.pos;
-    board.set({ fen: placement(shown), last: calc ? p.last : cur.last, arrows: hidden ? [] : threatArrows(cur) },
-      { animate: animate && !hidden, sound: animate });
+    board.set({ fen: placement(shown), last: calc ? p.last : cur.last, arrows: hidden ? [] : [...threatArrows(cur), ...sayArrows(cur)],
+      marks: sayMarks(cur) }, { animate: animate && !hidden, sound: animate });
     if (cur.busy || (cur.blind && !hidden)) board.disable();
+    else if (cur.say && !cur.say.done) board.pick(onSay);  // phase 12, step 37
     else if (cur.th && !cur.th.done) board.enable(p.threat.legal.map(([u]) => u), onThreat);
     else board.enable(cur.node.legal.map(([u]) => u), onMove);
     return;
@@ -525,6 +554,42 @@ function onThreat(uci) {
   playSound(c.th.right ? "end" : "move");
   drawBoard(false);
   document.querySelector(".pz-panel").replaceChildren(...beforePanel());
+}
+
+// Phase 12, step 37: the answer to "say it first": one tap; the move's time starts after it.
+function onSay(square) {
+  const c = cur;
+  if (!c || !c.say || c.say.done) return;
+  c.say.done = true;
+  c.say.right = c.say.answers.includes(square);
+  if (practice) { practice.asked += 1; if (c.say.right) practice.said += 1; }
+  playSound(c.say.right ? "end" : "move");
+  c.t0 = Date.now();
+  drawBoard(false);
+  document.querySelector(".pz-panel").replaceChildren(...beforePanel());
+}
+
+const sayArrows = (c) => (c.say && c.say.done && c.say.kind === "his"
+  ? [{ from: c.say.uci.slice(0, 2), to: c.say.uci.slice(2, 4), kind: "bad", dashed: true }] : []);
+const sayMarks = (c) => (c.say && c.say.done && c.say.kind === "mine" ? Object.fromEntries(c.say.answers.map((sq) => [sq, "good"])) : {});
+
+function sayPanel() {
+  const c = cur, p = c.p;
+  return [tag(p, trainer.st(p)), el("p", "pz-prompt", t("learn.say." + c.say.kind)),
+    el("p", "pz-turn", t("puzzles.to_move", { color: t("puzzles." + p.color), move: moveNumber(c) })), el("p", "pz-meta", metaLine(p)),
+    el("p", "pz-hint", t("learn.say.tap")),
+    el("div", "pz-actions", el("button", { class: "btn", type: "button", onclick: () => { c.say = null; draw(); } }, t("learn.say.skip")))];
+}
+
+// What the tap said, in words: his threat as a move ("his queen takes the pawn on f7, check"), my target as a piece.
+function sayResult(c) {
+  const s = c.say, p = c.p, solver = p.color === "black" ? "b" : "w";
+  if (s.kind === "his") {
+    const move = moveText({ fen: s.fen, uci: s.uci, san: s.san }, solver);
+    return el("p", "pz-note say-" + (s.right ? "good" : "bad"), t(s.right ? "learn.say.right_his" : "learn.say.wrong_his", { move }));
+  }
+  const pos = position(p.board), targets = s.answers.map((sq) => pieceAt(pos[sq], sq, solver)).join(t("learn.say.or"));
+  return el("p", "pz-note say-" + (s.right ? "good" : "bad"), t(s.right ? "learn.say.right_mine" : "learn.say.wrong_mine", { piece: targets }));
 }
 
 function threatArrows(c) {
@@ -574,6 +639,17 @@ function finish(right, uci, branch) {
   const rating = trainer.rating().r;
   const th = cur.th ? Boolean(cur.th.right) : null, both = right && th !== false;  // "What does he want?": both parts
   const result = trainer.answer(cur.p, both, (Date.now() - cur.t0) / 1000, { blind: Boolean(cur.blind), threat: th });
+  if (practice && practice.list[practice.at] && practice.list[practice.at].id === cur.p.id) {  // phase 12: the block moves on
+    practice.at += 1;
+    if (both) practice.right += 1;
+    else if (practice.added < L.MORE_LATER) {  // step 37: a similar position joins the end of the block
+      const known = LN.knownPuzzles(trainer), have = practice.list.map((x) => x.id);
+      const skip = [...have, ...L.examples(practice.unit, [...known.values()]).map((x) => x.id)];
+      const more = L.practiceSet(practice.unit, [...known.values()], { st: (x) => trainer.st(x), log: trainer.state.log || [],
+        near: (list, k) => trainer.near(list, k), skip, n: 1 })[0];
+      if (more) { practice.list.push(more); practice.added += 1; cur.moreLater = true; }
+    }
+  }
   cur.answer = { uci, right: both, move: right, before: result.before, after: result.after, rating: result.rating, calc: result.calc };
   // extras step 18: a hard puzzle solved (a Lichess one 200+ above my puzzle rating), or the Brilliant I missed in my
   // game found (its puzzle): the beat-drop
@@ -633,6 +709,7 @@ const writtenMoves = (c, moves) => moves.map((m, i) => numbered({ p: c.p, line: 
 
 function beforePanel() {
   const c = cur, p = c.p, calc = p.kind === "calc";
+  if (c.say && !c.say.done) return sayPanel();  // phase 12, step 37
   if (c.th && !c.th.done) return threatPanel();
   const color = t("puzzles." + p.color);
   const hidden = Boolean(c.blind && c.blind.hidden), squares = calc || hidden;
@@ -640,7 +717,7 @@ function beforePanel() {
     : p.kind === "threat" ? t("kinds.threat.prompt_move") : t("kinds." + p.kind + ".prompt");
   const hint = c.busy ? t("puzzles.answering") : c.blind && !hidden ? t("puzzles.blind_look")
     : squares ? t("puzzles.tap_from") : t("puzzles.tap_piece", { color: color.toLowerCase() });
-  const out = [tag(p, trainer.st(p)), ...(c.th ? threatResult(c) : []), el("p", "pz-prompt", prompt)];
+  const out = [tag(p, trainer.st(p)), ...(c.th ? threatResult(c) : []), ...(c.say ? [sayResult(c)] : []), el("p", "pz-prompt", prompt)];
   if (calc) out.push(el("p", "pz-written", el("b", null, t("puzzles.calc_after")), " ", writtenMoves(c, c.moves)));
   out.push(el("p", "pz-turn", t("puzzles.to_move", { color, move: moveNumber(c) })), el("p", "pz-meta", metaLine(p)));
   if (c.blind && !hidden) {
@@ -736,6 +813,7 @@ function afterPanel() {
     detail = t(p.learn ? "puzzles.learn_wrong" : "puzzles.rep_wrong", { move: label(c.wrong.san), right: label((p.legal.find(([u]) => u === p.right[0]) || [0, "?"])[1]) });
   }
   out.push(el("p", "pz-verdict " + verdict[1], verdict[1] === "good" ? checkMark("verdict-check") : null, verdict[0]));  // the check draws itself
+  if (c.moreLater) out.push(el("p", "pz-note", t("learn.more_later")));  // phase 12, step 37
   if (a.cat) out.push(reactRow(a.cat.stage, a.cat.mood, a.cat.xp, a.cat.grewTo));
   if (a.hard && a.hard.above) out.push(el("p", "pz-note", t("puzzles.hard_one", { n: n(a.hard.above) })));  // the beat-drop's why
   if (detail) out.push(el("p", null, detail));
@@ -902,7 +980,34 @@ function scheduleText(after) {
   return when;
 }
 
+// Phase 12, step 36: the end of a practice block: how it went, whether the pattern is learned now, and what's next.
+function practiceDone() {
+  const unit = practice.unit;
+  const prog = L.progress(unit, trainer.state.log || [], LN.knownPuzzles(trainer));
+  const units = LN.unitsOf(ctx, trainer);
+  const nextUnit = units.slice(units.indexOf(unit) + 1).find((u) => !L.progress(u, trainer.state.log || [], LN.knownPuzzles(trainer)).learned);
+  if (prog.learned && !practice.was) { practice.was = true; celebrate(); }  // learned in this block: a small celebration
+  const again = el("button", { class: "btn" + (prog.learned ? "" : " primary"), type: "button", onclick: async () => {
+    again.disabled = true;
+    const list = await LN.newBlock(ctx, trainer, unit);
+    if (!list.length) { again.disabled = false; again.after(el("p", "pz-note", t("learn.empty_block"))); return; }
+    practice = newPractice(unit, list, prog.learned);
+    loadNext();
+    draw();
+  } }, t("learn.again", { n: L.BLOCK }));
+  return [el("div", "pz-done-big", t("learn.block_done", { right: practice.right, n: practice.list.length })),
+    el("p", "pz-note", prog.learned ? t("learn.block_learned") : t("learn.block_more", { need: L.NEED, n: L.BLOCK })),
+    practice.asked ? el("p", "pz-note", t("learn.block_said", { said: practice.said, asked: practice.asked })) : null,
+    el("div", "pz-actions",
+      prog.learned && nextUnit ? el("button", { class: "btn primary", type: "button",
+        onclick: () => { practice = null; ctx.learnUnit = nextUnit.key; ctx.go("today", "learn"); } },
+        t("learn.next_unit", { name: t("learn.units." + nextUnit.key + ".title") })) : null,
+      again,
+      el("button", { class: "btn ghost", type: "button", onclick: () => { practice = null; ctx.go("today", "learn"); } }, t("learn.back")))];
+}
+
 function doneCard() {
+  if (practice) return practiceDone();
   const plan = trainer.plan(), set = trainer.set;
   const waiting = trainer.waiting();
   const out = [el("div", "pz-done-big", plan.unseen.length || waiting.length ? t("today.all_done") : t("puzzles.all_solved"))];

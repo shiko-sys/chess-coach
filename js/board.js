@@ -108,13 +108,24 @@ export class Board {
   enable(legal, onMove) {
     this.legal = legal;
     this.onMove = onMove;
+    this.picker = null;
     this.draw();
   }
 
   disable() {
     this.legal = null;
     this.onMove = null;
+    this.picker = null;
     this.selected = null;
+    this.draw();
+  }
+
+  // Phase 12, step 37: one tap on any square answers a question (onPick(square)), until enable or disable.
+  pick(onPick) {
+    this.legal = null;
+    this.onMove = null;
+    this.selected = null;
+    this.picker = onPick;
     this.draw();
   }
 
@@ -138,7 +149,7 @@ export class Board {
     const { fen, last, arrows, marks, check } = this.state;
     const pos = placementOf(fen);
     const showCoords = this.blind || (this.coords ?? look().coords);
-    const svg = svgEl("svg", { viewBox: "0 0 800 800", class: "board" + (this.legal ? " can-move" : ""), role: "img",
+    const svg = svgEl("svg", { viewBox: "0 0 800 800", class: "board" + (this.legal || this.picker ? " can-move" : ""), role: "img",
       "aria-label": t("board.label", { color: t("puzzles." + (this.flip ? "black" : "white")) }) });
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
       svg.append(svgEl("rect", { x: f * SQ, y: r * SQ, width: SQ, height: SQ, class: (r + f) % 2 ? "sq-d" : "sq-l" }));
@@ -184,7 +195,7 @@ export class Board {
       for (const a of arrows) group.append(this.arrow(a));
       svg.append(group);
     }
-    if (this.legal) this.listen(svg);
+    if (this.legal || this.picker) this.listen(svg);
     this.svg = svg;
     const extra = this.promo ? [this.promoLayer()] : [];
     const starry = look().board === "starry";  // extras step 18: its stars twinkle behind the squares (stars.js)
@@ -253,6 +264,7 @@ export class Board {
     svg.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || this.promo) return;
       const square = this.squareAt(event);
+      if (this.picker) { this.picker(square); return; }
       if (this.selected && this.tryMove(this.selected, square)) return;
       if (this.blind) {  // any square: first where the piece is, then where it goes
         const illegal = Boolean(this.selected) && this.selected !== square;

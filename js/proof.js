@@ -12,6 +12,7 @@ import { el, fmtDate, helpButton } from "./dom.js";
 import { t } from "./i18n.js";
 import { addDays, day, dayOf, monday, Trainer } from "./puzzles.js";
 import * as DP from "./deep.js";
+import * as LR from "./learn.js";
 import * as PO from "./playout.js";
 import * as RUN from "./session.js";
 
@@ -126,6 +127,35 @@ export function proofLine(ctx, key, { short = false, chip = false } = {}) {
   const text = t((short ? "proof.short." : "proof.long.") + v.verdict, vars);
   return el(chip ? "span" : "p", { class: "proof " + v.verdict + (chip ? " chip" : ""), title: short ? t("proof.long." + v.verdict, vars) : null },
     mark + " " + text, short ? null : helpButton("proof", { weeks: BEFORE_WEEKS, need: MIN_EXPECTED, min: MIN_WEEKS }));
+}
+
+// ---------------------------------------------------------------- phase 12, step 38: a unit's proof
+// The unit's mistake types in my real games (learn.js unitWeeks, from skills.py's weekly counts) since I started it
+// (the session log's "unit:<key>", kept by markUnitStarted).
+export function unitVerdict(ctx, unit) {
+  const S = (ctx.data || {}).skills, start = unit && ctx.proof && ctx.proof.started[LR.startKey(unit)];
+  return S && S.weeks && start ? verdict(LR.unitWeeks(S.weeks, unit), unit.key, start) : null;
+}
+
+export function unitLine(ctx, unit) {
+  const S = (ctx.data || {}).skills;
+  if (!S || !LR.hasTypes(S.weeks)) return el("p", "proof early", "… " + t("learn.proof.update"));
+  const v = unitVerdict(ctx, unit);
+  if (!v) return el("p", "proof early", "… " + t("learn.proof.none"));
+  const vars = { date: fmtDate(v.start, { day: "numeric", month: "short" }), before: fmtRate("", v.rateBefore),
+    since: fmtRate("", v.rateSince), n: v.since, weeks: v.weeks, min: MIN_WEEKS };
+  const mark = { fell: "▼", rose: "▲", same: "=", early: "…" }[v.verdict];
+  return el("p", "proof " + v.verdict, mark + " " + t("learn.proof." + v.verdict, vars), " ",
+    helpButton("proof", { weeks: BEFORE_WEEKS, need: MIN_EXPECTED, min: MIN_WEEKS }));
+}
+
+// The day I start a unit joins the session log (the earliest day stays).
+export async function markUnitStarted(ctx, unit) {
+  if (!unit) return;
+  const key = LR.startKey(unit);
+  if (ctx.proof && ctx.proof.started[key]) return;
+  const log = await RUN.saveLog({ started: { [key]: day() } });
+  if (log && ctx.proof) ctx.proof.started = { ...ctx.proof.started, [key]: log.started[key] };
 }
 
 // Each trainer's screen: the line under its header (main.js calls this after every screen).
