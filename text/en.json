@@ -765,7 +765,7 @@
     ],
     "session": [
       "Today's {n} minutes",
-      "One session instead of many screens. First what is due (the puzzles' repeats, about half a minute each; Think deep's lines to try again), then the trainers of the skills that cost you most in your own games (My skills), 3 at most, the {n} minutes split by what each costs you. A trainer whose mistakes didn't fall in your games after a fair trial gets half the time. Each part has its time; \"Next part\" moves on early when a part has nothing left."
+      "One session instead of many screens. First what is due (the puzzles' repeats, about half a minute each; Think deep's lines to try again), then the trainers of the skills that cost you most in your own games (My skills), 3 at most, the {n} minutes split by what each costs you. A trainer whose mistakes didn't fall in your games after a fair trial gets half the time. Each part has its time; \"Next part\" moves on early when a part has nothing left. Your next lesson on the Learn path (the idea, the examples or a practice block of the pattern you're on) comes right after what is due."
     ],
     "proof": [
       "Is it working?",
@@ -2437,7 +2437,9 @@
       "endgames": "Endgames",
       "finish": "Finish the job",
       "save": "Save the game",
-      "sprint": "Puzzle sprint"
+      "sprint": "Puzzle sprint",
+      "learn": "Lesson",
+      "learn_unit": "Lesson: {name}"
     },
     "min": "{n} min",
     "why": {
@@ -2445,7 +2447,10 @@
       "due_deep": "{n} lines to try again",
       "deep": "Calculation: your middlegame mistakes cost you {n} points per 100 games; the aim is 8-10 moves",
       "cost": "{skill} costs you {n} points per 100 games",
-      "plain": "From your trainers"
+      "plain": "From your trainers",
+      "learn_idea": "Next on your path: the idea in words, and the question to ask yourself",
+      "learn_examples": "Next on your path: where it happened in your own games",
+      "learn_practice": "Next on your path: {n} puzzles of this pattern in a row"
     },
     "start": "Start ({n} min)",
     "continue": "Continue",
@@ -3042,6 +3047,34 @@
       "rose": "Since you started this unit ({date}): this mistake rose from {before} to {since} per 100 moves in your games. Keep practising, and play focus games.",
       "same": "Since you started this unit ({date}): about the same ({before} → {since} per 100 moves). No proof yet that it's getting rarer.",
       "early": "Since you started this unit ({date}): too early to tell, week {weeks} of the {min} a fair trial takes ({n} of your moves counted so far)."
+    },
+    "state": {
+      "now": "now",
+      "next": "next"
     }
+  },
+  "loss": {
+    "kicker": "Learn from this loss",
+    "of": "{at} of {n}",
+    "not_now": "Not now",
+    "q_turn": "Where did it turn? Pick the move where your chances fell.",
+    "turn_right": "Yes: {move} took your chances from {before} to {after}.",
+    "turn_wrong": "Not that one: {picked} went from {was} to {now}. It turned at {move}: from {before} to {after}.",
+    "turn_only": "It turned at {move}: your chances fell from {before} to {after}.",
+    "show": "Show {move}",
+    "q_missed": "What did you miss at {move}?",
+    "else": "Something else (no simple pattern)",
+    "missed_right": "Yes: {label}.",
+    "missed_wrong": "Not this time: {label}.",
+    "else_right": "Right: no simple pattern here.",
+    "else_wrong": "Here it was something else: no simple pattern.",
+    "best": "Better was {move}.",
+    "q_rule": "Which rule would have saved it?",
+    "rule_right": "Yes: that's the rule of {name}.",
+    "rule_wrong": "The one with the check: the rule of {name}.",
+    "next": "Next question",
+    "open": "Open the lesson: {name}",
+    "other": "Another mistake in this game had a pattern: {move} ({name}).",
+    "none": "No lesson among the units for this one."
   }
 }

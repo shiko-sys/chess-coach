@@ -1547,3 +1547,28 @@ html[lang="ar"] .ln-ask p { font-family: var(--font-ar); font-weight: 600; }
 .focus-ask { font: 500 17px/1.5 var(--font-title); color: var(--text); }
 html[lang="ar"] .focus-ask { font-family: var(--font-ar); font-weight: 600; }
 .focus-sum { font-size: 15px; font-weight: 600; color: var(--text); } .focus-sum.good { color: var(--good); }
+/* Phase 12, step 39: the units as one path: done (a check), now, next (a word), the rest dimmer; the open one filled */
+.ln-path { list-style: none; padding: 0; }
+.ln-path li { display: flex; }
+.ln-num { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700;
+  background: var(--card-2); color: var(--muted); }
+.ln-unit[aria-current="step"] .ln-num { background: color-mix(in srgb, var(--btn-ink) 16%, transparent); color: inherit; }
+.ln-state { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .8; }
+.ln-unit.now:not([aria-current]) { border-color: var(--accent); color: var(--text); }
+.ln-unit.later:not([aria-current]) { color: var(--muted); }
+/* Phase 12, step 40: three questions above a lost game (Review > My games, screens/loss.js) */
+.loss-q { display: grid; gap: 12px; margin-bottom: 16px; }
+.loss-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.loss-head .ln-step { margin: 0; } .loss-head .link { margin-top: 0; }
+.loss-q h3 { margin: 0; font: 500 19px/1.45 var(--font-title); color: var(--text); }
+html[lang="ar"] .loss-q h3 { font-family: var(--font-ar); font-weight: 600; }
+.loss-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.loss-opts.loss-rule { display: grid; max-width: 760px; }
+.loss-opt.loss-rule { justify-content: flex-start; text-align: start; white-space: normal; line-height: 1.5; font-weight: 500; }
+.loss-opt:disabled { opacity: .55; }
+.loss-opt.right:disabled { opacity: 1; border-color: var(--good); color: var(--good); }
+.loss-opt.wrong:disabled { opacity: .8; text-decoration: line-through; }
+.loss-opt .check-draw { width: 14px; height: 14px; flex: none; }
+.loss-fb { margin: 0; font-weight: 600; color: var(--text); } .loss-fb.good { color: var(--good); }
+.loss-after:empty { display: none; }
+.loss-after { display: grid; gap: 8px; } .loss-after .pz-actions { margin-top: 0; }

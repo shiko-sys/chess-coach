@@ -90,12 +90,25 @@ export function current(units, isLearned) {
   return units.find((u) => !isLearned(u)) || units[0] || null;
 }
 
-// A unit's stage: read the idea, see the examples, practise, learned.
-export function stage(read, prog) {
-  if (prog && prog.learned) return "learned";
-  if (!read.idea) return "idea";
-  if (!read.examples) return "examples";
+// Step 39: a unit's next part: read the idea, see the examples (when it has some), practise; null once learned.
+export function nextPart(read, prog, hasExamples = true) {
+  if (prog && prog.learned) return null;
+  if (!(read || {}).idea) return "idea";
+  if (hasExamples && !read.examples) return "examples";
   return "practice";
+}
+
+// A unit's stage: its next part, or learned.
+export const stage = (read, prog, hasExamples = true) => nextPart(read, prog, hasExamples) || "learned";
+
+// Step 39: the units as one path, in their order: done (learned), now (the one I'm on: the first I started and haven't
+// learned, else the first not learned), next (the first other one not learned), later (the rest). A unit I started
+// stays "now" when the costs move another one ahead of it.
+export function pathStates(units, isLearned, isStarted = () => false) {
+  const open = units.filter((u) => !isLearned(u));
+  const now = open.find(isStarted) || open[0] || null;
+  const next = open.find((u) => u !== now) || null;
+  return units.map((unit) => ({ unit, state: unit === now ? "now" : unit === next ? "next" : isLearned(unit) ? "done" : "later" }));
 }
 
 // ---------------------------------------------------------------- step 37: say it before you play it
@@ -155,6 +168,34 @@ export function focusGames(games, unit) {
   const sum = (k) => mine.reduce((a, g) => a + (Number(g[k]) || 0), 0);
   return { n: mine.length, came: sum("stopped"), fixed: Math.min(sum("stopped"), sum("back")),
     last: mine.length ? mine[mine.length - 1].day : null };
+}
+
+// ---------------------------------------------------------------- step 40: learn from my losses
+// The three questions after a lost game (Review > My games). Where it turned: my move with the biggest drop in winning
+// chances (TURN_MIN points at least); the choices: it and my next biggest drops, in game order. What I missed there: the
+// unit of its mistake type (motifs.py) among other units, or "something else" when its type has none. Which rule would
+// have saved it: the same units' rules. When the turning move has no unit, my next mistake that has one is offered
+// (`other`). seed (the game's id) keeps a game's questions the same every time it is opened.
+export const TURN_MIN = 10;
+export const LOSS_CHOICES = 3;
+const turnAround = (list, s) => list.map((x, i) => list[(i + s) % list.length]);
+
+export function lossQuestions(moves, seed = 0) {
+  const drop = (m) => (m.before == null || m.after == null ? 0 : m.before - m.after);
+  const mine = (moves || []).map((m, k) => ({ m, k })).filter(({ m }) => m.me && drop(m) > 0)
+    .sort((a, b) => drop(b.m) - drop(a.m) || a.k - b.k);
+  if (!mine.length || drop(mine[0].m) < TURN_MIN) return null;
+  const turn = mine[0].k, unit = unitOfMotif(moves[turn].motif);
+  const s = Math.abs(Math.trunc(Number(seed))) || 0;
+  const rest = UNITS.filter((u) => u !== unit);
+  const picked = turnAround(rest, s % rest.length).slice(0, unit ? 2 : 3);
+  const hit = unit ? null : mine.slice(1).find(({ m }) => unitOfMotif(m.motif));
+  return {
+    turn, choices: mine.slice(0, LOSS_CHOICES).map((x) => x.k).sort((a, b) => a - b), unit: unit ? unit.key : null,
+    options: turnAround(unit ? [unit, ...picked] : picked, s).map((u) => u.key),
+    rules: unit ? turnAround([unit, ...picked], s + 1).map((u) => u.key) : [],
+    other: hit ? { k: hit.k, unit: unitOfMotif(hit.m.motif).key } : null,
+  };
 }
 
 // ---------------------------------------------------------------- the "read" marks (per device)

@@ -14,6 +14,8 @@ import { proofFactor, proofLine } from "../proof.js";
 import { checkMark } from "../motion.js";
 import { available as deepReady } from "./deep.js";
 import { available as sprintReady } from "./sprint.js";
+import { nextStep } from "./learn.js";
+import { BLOCK } from "../learn.js";
 
 let ticker = 0;  // the run bar's clock
 
@@ -24,17 +26,23 @@ export function inputs(ctx, trainer, deepState) {
   const plans = ((d.plans || {}).openings || []).some((o) => (o.quiz || []).length);
   const bot = !P && Boolean((ctx.state.bot || {}).installed) && Boolean(d.playout);
   const deepQ = deepState && deepReady(ctx) ? DP.queue(d, deepState) : null;
+  const learn = nextStep(ctx, trainer);  // phase 12, step 39: the Learn path's next part
   const have = {
     puzzles: trainer.items.length > 0, deep: Boolean(deepQ && (deepQ.due.length || deepQ.fresh.length)), plans,
     after: Boolean((d.after_opening || {}).items && d.after_opening.items.length), endgames: !P && Boolean(d.endgames),
-    finish: bot, save: bot, sprint: sprintReady(ctx),
+    finish: bot, save: bot, sprint: sprintReady(ctx), learn: Boolean(learn),
   };
   const costs = Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, v.points || 0]));
   const factor = Object.fromEntries(Object.keys(RUN.TRAINERS).map((k) => [k, proofFactor(ctx, k)]));
-  return { have, costs, due: { puzzles: plan.due.length, deep: deepQ ? deepQ.due.length : 0 }, factor, tc };
+  return { have, costs, due: { puzzles: plan.due.length, deep: deepQ ? deepQ.due.length : 0 }, factor, tc, learn };
 }
 
+// A part's name: a lesson says its unit (step 39; a finished run's log row keeps only "Lesson").
+export const partName = (p) => (p.key === "learn" && p.unit
+  ? t("session.parts.learn_unit", { name: t("learn.units." + p.unit + ".title") }) : t("session.parts." + p.key));
+
 function whyText(p) {
+  if (p.key === "learn") return t("session.why.learn_" + p.part, { n: BLOCK });
   if (p.key === "puzzles" && p.due) return t("session.why.due_puzzles", { n: n(p.due) });
   if (p.key === "deep" && p.due) return t("session.why.due_deep", { n: n(p.due) });
   if (p.key === "deep") return t("session.why.deep", { n: p.cost == null ? "?" : p.cost });
@@ -47,6 +55,7 @@ export function goPart(ctx, run) {
   if (!p) return ctx.go("today", "session");
   const tr = RUN.TRAINERS[p.key];
   if (tr.flag) ctx[tr.flag] = true;
+  if (p.key === "learn") ctx.learnUnit = p.unit;  // the lesson opens its unit
   ctx.go(tr.go[0], tr.go[1]);
 }
 
@@ -85,7 +94,7 @@ export function card(ctx, { trainer, deepState, log, streak = 0, risk = false, e
   } else {
     box.append(el("ol", "step-list", ...parts.map((p, i) => el("li", "step" + (active && active.at > i ? " done" : "") + (active && active.at === i ? " next" : ""),
       el("span", "step-num", active && active.at > i ? checkMark() : String(i + 1)),
-      el("div", "step-text", el("b", null, t("session.parts." + p.key), el("span", "run-min", " · " + t("session.min", { n: p.min }))),
+      el("div", "step-text", el("b", null, partName(p), el("span", "run-min", " · " + t("session.min", { n: p.min }))),
         el("span", null, whyText(p)), proofLine(ctx, p.key, { short: true, chip: true }) || "")))));
     const go = active ? () => goPart(ctx, active) : () => start(ctx, parts);
     box.append(el("div", "session-go",
@@ -107,11 +116,12 @@ export function runBar(ctx, main, screen, sub) {
   const run = RUN.activeRun();
   if (!run || (screen === "today" && (!sub || sub === "session"))) return;
   const p = RUN.current(run), tr = RUN.TRAINERS[p.key];
-  const here = screen === tr.go[0] && (sub || "") === tr.go[1];
+  const here = p.key === "learn" ? screen === "today" && (sub === "learn" || sub === "puzzles")  // its practice block too
+    : screen === tr.go[0] && (sub || "") === tr.go[1];
   const time = el("b", "run-time"), fill = el("i"), next = el("button", { class: "btn small", type: "button" });
   const bar = el("div", "run-bar",
     el("div", "run-head", el("span", "run-title", t("session.bar", { n: RUN.MINUTES, at: run.at + 1, of: run.parts.length })),
-      el("b", "run-part", t("session.parts." + p.key)), time),
+      el("b", "run-part", partName(p)), time),
     el("i", "run-track", fill),
     el("div", "run-buttons", here ? null : el("button", { class: "btn small ghost", type: "button", onclick: () => goPart(ctx, run) }, t("session.back")),
       next, el("button", { class: "btn small ghost", type: "button", onclick: () => end(ctx, run) }, t("session.end"))));
@@ -145,7 +155,7 @@ export async function render(main, ctx) {
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("session.kicker")), el("h1", null, t("session.title", { n: RUN.MINUTES })))));
   if (run) {
     const p = RUN.current(run);
-    main.append(el("article", "card", el("h2", null, t("session.now", { at: run.at + 1, of: run.parts.length, part: t("session.parts." + p.key) })),
+    main.append(el("article", "card", el("h2", null, t("session.now", { at: run.at + 1, of: run.parts.length, part: partName(p) })),
       el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => goPart(ctx, run) }, t("session.continue")),
         el("button", { class: "btn ghost", type: "button", onclick: () => end(ctx, run) }, t("session.end")))));
     return;
@@ -167,7 +177,7 @@ export async function render(main, ctx) {
     el("p", "sub", t("session.sum_sub", { min: Math.max(1, Math.round(spent / 60)), n: n(answers.length + quiz.length), right: n(right) })))));
   card.append(el("ol", "step-list", ...last.parts.map((p) => el("li", "step" + (p.spent ? " done" : ""),
     el("span", "step-num", p.spent ? checkMark() : "–"),
-    el("div", "step-text", el("b", null, t("session.parts." + p.key)),
+    el("div", "step-text", el("b", null, partName(p)),
       el("span", null, t("session.spent", { spent: Math.round(p.spent / 60), min: p.min })))))));
   card.append(el("div", "pz-actions", el("button", { class: "btn primary", type: "button", onclick: () => ctx.go("today") }, t("session.to_today"))));
   main.append(el("div", "today", card));

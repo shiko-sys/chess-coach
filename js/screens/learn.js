@@ -3,6 +3,8 @@
 // played in Today's puzzle player (today.js startPractice), and where I stand (learn.js progress, from the answer log).
 // Step 38: 4. take it to games: a focus game against the bot (Play, laptop), and whether the mistake got rarer in my
 // real games since I started the unit (proof.js unitLine).
+// Step 39: one path. The units in a row as a path (done / now / next, learn.js pathStates), and the path's next part
+// (nextStep) joins Today's 20 minutes as a lesson.
 
 import * as api from "../api.js";
 import { el, fmtDate, quoted } from "../dom.js";
@@ -22,6 +24,26 @@ export function unitsOf(ctx, trainer) {
   return L.orderUnits(ctx.data && ctx.data.skills, [...knownPuzzles(trainer).values()]);
 }
 
+// Step 39: the path: the units in order, where I stand in each, this device's read marks and each unit's state.
+function pathOf(ctx, trainer) {
+  const known = knownPuzzles(trainer), log = trainer.state.log || [];
+  const units = L.orderUnits(ctx.data && ctx.data.skills, [...known.values()]);
+  const prog = new Map(units.map((u) => [u.key, L.progress(u, log, known)]));
+  const marks = L.readMarks();
+  const states = L.pathStates(units, (u) => prog.get(u.key).learned,
+    (u) => Boolean((marks[u.key] || {}).idea) || prog.get(u.key).tried > 0);
+  const now = (states.find((s) => s.state === "now") || {}).unit || null;
+  return { known, log, units, prog, marks, states, now };
+}
+
+// The path's unit to work on now and its next part, for Today's 20 minutes: {unit, part}, or null (nothing to learn).
+export function nextStep(ctx, trainer) {
+  const P = pathOf(ctx, trainer);
+  if (!P.now) return null;
+  const part = L.nextPart(P.marks[P.now.key] || {}, P.prog.get(P.now.key), L.examples(P.now, [...P.known.values()]).length > 0);
+  return part ? { unit: P.now.key, part } : null;
+}
+
 // A new practice block for a unit: on the laptop more Lichess puzzles of its themes join from the local file.
 export async function newBlock(ctx, trainer, unit) {
   const known = knownPuzzles(trainer);
@@ -36,28 +58,29 @@ export async function newBlock(ctx, trainer, unit) {
 }
 
 export function render(main, ctx, trainer, startPractice) {
-  const known = knownPuzzles(trainer), log = trainer.state.log || [];
-  const units = L.orderUnits(ctx.data.skills, [...known.values()]);
+  const { known, units, prog, marks, states, now } = pathOf(ctx, trainer);
   main.append(el("header", "top", el("div", null, el("p", "kicker", t("learn.kicker")), el("h1", null, t("learn.title"))),
     el("div", "top-right", el("button", { class: "btn small ghost", type: "button", onclick: () => ctx.go("today") }, t("puzzles.back")))));
   if (!units.length) {
     main.append(el("div", "card empty-state", el("p", null, t("learn.none"))));
     return;
   }
-  const prog = new Map(units.map((u) => [u.key, L.progress(u, log, known)]));
   const asked = L.unitByKey(ctx.learnUnit);
-  const unit = asked && units.includes(asked) ? asked : L.current(units, (u) => prog.get(u.key).learned);
+  const unit = asked && units.includes(asked) ? asked : now || units[0];
   ctx.learnUnit = unit.key;
-  const read = L.readMarks()[unit.key] || {};
-  const p = prog.get(unit.key), stage = L.stage(read, p);
+  const read = marks[unit.key] || {};
+  const shown = L.examples(unit, [...known.values()]);
+  const p = prog.get(unit.key), stage = L.stage(read, p, shown.length > 0);
   const redraw = () => ctx.go("today", "learn");
 
-  // the units, costliest first: learned ones carry a check, the open one is marked
-  main.append(el("nav", { class: "ln-path", "aria-label": t("learn.path") }, ...units.map((u) => {
-    const done = prog.get(u.key).learned;
-    return el("button", { type: "button", class: "ln-unit" + (done ? " done" : ""), "aria-current": u === unit ? "step" : null,
-      onclick: () => { ctx.learnUnit = u.key; redraw(); } }, done ? checkMark() : null, t("learn.units." + u.key + ".title"));
-  })));
+  // the units as a path, costliest first (step 39): learned ones carry a check, the one I'm on says "now", the one after
+  // it "next"; the open one is filled
+  main.append(el("ol", { class: "ln-path", "aria-label": t("learn.path") }, ...states.map(({ unit: u, state }, i) =>
+    el("li", null, el("button", { type: "button", class: "ln-unit " + state, "aria-current": u === unit ? "step" : null,
+      onclick: () => { ctx.learnUnit = u.key; redraw(); } },
+    state === "done" ? checkMark() : el("span", "ln-num", String(i + 1)),
+    el("span", null, t("learn.units." + u.key + ".title")),
+    state === "now" || state === "next" ? el("span", "ln-state", t("learn.state." + state)) : null)))));
 
   const idea = t("learn.units." + unit.key + ".idea");
   main.append(el("article", "card ln-card" + (stage === "idea" ? " now" : ""),
@@ -69,7 +92,6 @@ export function render(main, ctx, trainer, startPractice) {
     read.idea ? el("p", "ln-done", checkMark(), t("learn.read")) : el("div", "pz-actions",
       el("button", { class: "btn primary", type: "button", onclick: () => { L.markRead(unit.key, "idea"); PR.markUnitStarted(ctx, unit); redraw(); } }, t("learn.got_it")))));
 
-  const shown = L.examples(unit, [...known.values()]);
   const examples = el("article", "card ln-card" + (stage === "examples" ? " now" : ""),
     el("p", "ln-step", t("learn.step_examples")), el("h2", null, t("learn.examples_title")),
     el("p", "sub", shown.length ? t("learn.examples_sub") : t("learn.no_examples")));

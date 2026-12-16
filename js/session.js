@@ -7,7 +7,7 @@
 // minutes), then the trainers of the skills that cost me most (My skills' cost, chess_coach/skills.py), 3 at most, each
 // 3+ minutes, the rest of the minutes split by cost x the proof's factor (a trainer whose mistakes didn't fall after a
 // fair trial gets half, ui/js/proof.js). Think deep trains the same middlegame mistakes as the puzzles (calculation),
-// so it shares tactics' cost.
+// so it shares tactics' cost. Phase 12, step 39: the Learn path's next part (a lesson) comes right after what is due.
 
 import * as api from "./api.js";
 import { addDays, day, dayOf } from "./puzzles.js";
@@ -20,6 +20,7 @@ export const PART_MIN = 3;            // no part shorter than this
 export const SKILL_PARTS = 3;         // the costliest skills' trainers, at most this many
 export const DEEP_SHARE = 0.75;       // Think deep's weight: this much of tactics' cost
 export const SLOW = 0.5;              // the factor of a trainer whose mistakes didn't fall after a fair trial
+export const LEARN_MIN = { idea: 3, examples: 4, practice: 6 };  // step 39: the lesson's next part, in minutes
 export const KEEP_RUNS = 400;
 const RUN_KEY = "chess-coach-run";
 const LOG_KEY = "chess-coach-session";
@@ -34,6 +35,7 @@ export const TRAINERS = {
   finish: { skill: "converting", go: ["play", "finish"] },
   save: { skill: "defending", go: ["play", "save"] },
   sprint: { skill: "time", go: ["today", "sprint"] },
+  learn: { skill: "tactics", go: ["today", "learn"] },  // phase 12, step 39: the path's next lesson (only when given)
 };
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -57,7 +59,9 @@ export function split(weights, total, least = PART_MIN) {
 
 // The session's parts, in order: [{key, skill, min, due, weight, cost}]. have = {trainer: true} (what this device can
 // run), costs = {skill: points per 100 games}, due = {puzzles: n, deep: n}, factor = {trainer: 1 or SLOW}.
-export function pick({ have, costs = {}, due = {}, factor = {}, minutes = MINUTES }) {
+// Step 39: learn = {unit, part}, the Learn path's next part (screens/learn.js nextStep): a lesson of LEARN_MIN minutes
+// right after what is due, carrying its unit and part.
+export function pick({ have, costs = {}, due = {}, factor = {}, minutes = MINUTES, learn = null }) {
   const known = Object.values(costs).some((v) => v > 0);
   const weight = (key) => {
     const c = known ? costs[TRAINERS[key].skill] || 0 : 1;
@@ -66,10 +70,11 @@ export function pick({ have, costs = {}, due = {}, factor = {}, minutes = MINUTE
   const fixed = {};
   if (have.puzzles && due.puzzles) fixed.puzzles = clamp(Math.ceil((due.puzzles * DUE_SECONDS) / 60), DUE_MIN, DUE_MAX);
   if (have.deep && due.deep) fixed.deep = DEEP_DUE;
+  if (have.learn && learn && LEARN_MIN[learn.part]) fixed.learn = LEARN_MIN[learn.part];
   // one trainer per skill (the first this device has, in TRAINERS' order), except tactics: the puzzles and Think deep
   const bySkill = {};
   for (const key of Object.keys(TRAINERS)) {
-    if (!have[key] || weight(key) <= 0) continue;
+    if (key === "learn" || !have[key] || weight(key) <= 0) continue;
     const s = key === "deep" ? "calculation" : TRAINERS[key].skill;
     if (!bySkill[s]) bySkill[s] = key;
   }
@@ -85,12 +90,14 @@ export function pick({ have, costs = {}, due = {}, factor = {}, minutes = MINUTE
   }
   const out = chosen.map((key) => ({ key, skill: TRAINERS[key].skill, min: fixed[key] || PART_MIN,
     due: key === "puzzles" || key === "deep" ? due[key] || 0 : 0, weight: Math.round(weight(key) * 10) / 10,
-    cost: known ? costs[TRAINERS[key].skill] || 0 : null }));
-  // the minutes left go where the weight is (due parts too: due and costly is worth more)
+    cost: known ? costs[TRAINERS[key].skill] || 0 : null, ...(key === "learn" ? { unit: learn.unit, part: learn.part } : {}) }));
+  // the minutes left go where the weight is (due parts too: due and costly is worth more); the lesson keeps its own
+  // time unless it is the only part
   const given = out.reduce((a, p) => a + p.min, 0);
-  const extra = split(Object.fromEntries(out.map((p) => [p.key, weight(p.key)])), Math.max(0, minutes - given), 0);
+  const sharers = out.some((p) => p.key !== "learn") ? out.filter((p) => p.key !== "learn") : out;
+  const extra = split(Object.fromEntries(sharers.map((p) => [p.key, weight(p.key)])), Math.max(0, minutes - given), 0);
   for (const p of out) p.min += extra[p.key] || 0;
-  return out.sort((a, b) => (b.due > 0) - (a.due > 0) || b.weight - a.weight);
+  return out.sort((a, b) => (b.due > 0) - (a.due > 0) || (b.key === "learn") - (a.key === "learn") || b.weight - a.weight);
 }
 
 // ---------------------------------------------------------------- the run

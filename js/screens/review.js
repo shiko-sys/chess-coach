@@ -2,6 +2,7 @@
 // Mistakes, Openings, Best moves and Habits (the old report's sections, the same numbers, js/report.js).
 // Trainer step 7: "Review my last game" (this month's games, Stockfish on the new ones, then the newest game at its first
 // key moment), the key moments of a game, "Try again" at a mistake and "Why is this a mistake?" (app/review_tools.py).
+// Phase 12, step 40: above a lost game, three questions that end in its lesson (screens/loss.js).
 
 import { face, laptopXp, xpInfo } from "../cat.js";
 import { look } from "../look.js";
@@ -22,6 +23,8 @@ import { Board } from "../board.js";
 import { scopeOf, scopeSwitch, showSections, subnav } from "../sections.js";
 import { markToday } from "../daily.js";
 import { markReviewed } from "../session.js";
+import { lossQuestions } from "../learn.js";
+import { lossCard } from "./loss.js";
 
 // How a game ended ("timeout"), in the app's language; chess.com's own word when there is no text for it.
 const endWord = (end) => (!end ? "" : has("review.ends." + end) ? t("review.ends." + end) : end);
@@ -225,6 +228,8 @@ async function drawGame(box) {
   const tools = el("div", "review-tools");   // Try again / Why, under a mistake of mine
   let trying = null;                          // the mistake being tried again: { k, legal }
   const resultWord = t("review.result_word." + g.result);
+  // phase 12, step 40: after a lost game, three questions (where it turned, what I missed, which rule)
+  const lossQ = g.result === "loss" && g.analyzed ? lossQuestions(g.moves, g.id) : null;
   box.replaceChildren(
     el("div", "game-top", el("button", { class: "btn small ghost", type: "button", onclick: () => { open = null; at = 0; drawGames(box); } }, t("review.back")),
       el("div", null, el("h2", null, t("review.vs", { opponent: g.opponent, rating: n(g.opp_rating) })),
@@ -232,6 +237,7 @@ async function drawGame(box) {
           when: `${fmtDate(g.when)} ${fmtTime(g.when)}` }))),
       el("span", "chip " + (g.result === "win" ? "good" : g.result === "loss" ? "bad" : ""), t("review.ended", { result: resultWord, end: endWord(g.end) })),
       el("button", { class: "link", type: "button", style: { marginTop: 0 }, onclick: () => api.openOutside(g.url) }, t("review.open"))),
+    ...(lossQ ? [lossCard(ctx, g, lossQ, (k) => step(k + 1))] : []),
     el("div", "game-layout", boardBox, el("div", "card game-panel", chart, moments, info, tools, movesBox, navButtons())));
   board = new Board(boardBox, { flip: g.color === "black" });
   // 2026-12-12: the cat watches the game with me: shocked at my blunders, happy at my great and brilliant moves
